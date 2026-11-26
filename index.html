@@ -72,6 +72,7 @@ textarea{width:100%;min-height:92px;font:13px/1.3 ui-monospace,Menlo,monospace;b
 label.ck{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}
 label.ck input{width:20px;height:20px;accent-color:var(--acc)}
 .st{font-size:15px;color:var(--warn);min-height:22px}
+.qr{display:block;width:min(240px,100%);height:auto;margin:6px 0;background:#fff;border-radius:6px;image-rendering:pixelated}
 .foot{font-size:13px;color:var(--dim);padding:0 12px 14px}
 [hidden]{display:none!important}
 body.r-sonar .cmd-only,body.r-cmd .son-only{display:none!important}
@@ -404,6 +405,52 @@ function startHost(mode,opt){
 }
 const remoteSt=()=>W&&(W.mode==='coop'?W.sts[0]:W.sts[1]);
 
+/* ================= QR CODE ================= */
+/* Encodeur minimal : mode octet, correction L, versions 1 à 20. Renvoie {n, m} (m[y*n+x] = 1 si noir). */
+const QRT=[[1,19,0,0,7],[1,34,0,0,10],[1,55,0,0,15],[1,80,0,0,20],[1,108,0,0,26],[2,68,0,0,18],[2,78,0,0,20],[2,97,0,0,24],[2,116,0,0,30],[2,68,2,69,18],
+ [4,81,0,0,20],[2,92,2,93,24],[4,107,0,0,26],[3,115,1,116,30],[5,87,1,88,22],[5,98,1,99,24],[1,107,5,108,28],[5,120,1,121,30],[3,113,4,114,28],[3,107,5,108,28]];
+function qrMatrix(text){
+ const data=[...new TextEncoder().encode(text)];let v=0,t;
+ for(;v<20;v++){t=QRT[v];if(4+(v<9?8:16)+8*data.length<=8*(t[0]*t[1]+t[2]*t[3]))break}
+ if(v===20)return null;v++;
+ const cap=t[0]*t[1]+t[2]*t[3],bb=[],put=(x,k)=>{for(let i=k-1;i>=0;i--)bb.push(x>>i&1)};
+ put(4,4);put(data.length,v<10?8:16);data.forEach(b=>put(b,8));put(0,Math.min(4,cap*8-bb.length));while(bb.length%8)bb.push(0);
+ const cw=[];for(let i=0;i<bb.length;i+=8)cw.push(bb.slice(i,i+8).reduce((a,b)=>a<<1|b,0));
+ for(let p=0xEC;cw.length<cap;p^=0xEC^0x11)cw.push(p);
+ const mul=(x,y)=>{let z=0;for(let i=7;i>=0;i--){z=(z<<1)^((z>>>7)*0x11D);z^=((y>>>i)&1)*x}return z},e=t[4];
+ const gen=Array(e).fill(0);gen[e-1]=1;for(let i=0,r=1;i<e;i++,r=mul(r,2))for(let j=0;j<e;j++){gen[j]=mul(gen[j],r);if(j+1<e)gen[j]^=gen[j+1]}
+ const blocks=[];let o=0;
+ for(let g=0;g<2;g++)for(let k=0;k<t[g*2];k++){const d=cw.slice(o,o+=t[g*2+1]),r=Array(e).fill(0);
+  for(const b of d){const f=b^r.shift();r.push(0);gen.forEach((c,i)=>r[i]^=mul(c,f))}blocks.push([d,r])}
+ const all=[];for(const w of[0,1])for(let i=0;i<(w?e:t[1]+(t[2]?1:0));i++)for(const b of blocks)if(i<b[w].length)all.push(b[w][i]);
+ const n=17+4*v,m=new Uint8Array(n*n),fn=new Uint8Array(n*n),set=(x,y,d)=>{m[y*n+x]=d?1:0;fn[y*n+x]=1};
+ for(const[cx,cy]of[[3,3],[n-4,3],[3,n-4]])for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const x=cx+dx,y=cy+dy,d=Math.max(Math.abs(dx),Math.abs(dy));if(x>=0&&y>=0&&x<n&&y<n)set(x,y,d!==2&&d!==4)}
+ for(let i=0;i<n;i++){if(!fn[6*n+i])set(i,6,i%2===0);if(!fn[i*n+6])set(6,i,i%2===0)}
+ if(v>1){const na=Math.floor(v/7)+2,st=Math.ceil((v*4+4)/(na*2-2))*2,ps=[6];for(let p=n-7;ps.length<na;p-=st)ps.splice(1,0,p);
+  ps.forEach((ax,i)=>ps.forEach((ay,j)=>{if(i===0&&j===0||i===0&&j===na-1||i===na-1&&j===0)return;
+   for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)set(ax+dx,ay+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1)}))}
+ if(v>=7){let r=v;for(let i=0;i<12;i++)r=(r<<1)^((r>>>11)*0x1F25);const bits=v<<12|r;
+  for(let i=0;i<18;i++){const d=bits>>i&1,a=n-11+i%3,b=Math.floor(i/3);set(a,b,d);set(b,a,d)}}
+ const fmt=mk=>{const d=1<<3|mk;let r=d;for(let i=0;i<10;i++)r=(r<<1)^((r>>>9)*0x537);const b=(d<<10|r)^0x5412,bit=i=>b>>i&1;
+  for(let i=0;i<=5;i++)set(8,i,bit(i));set(8,7,bit(6));set(8,8,bit(7));set(7,8,bit(8));for(let i=9;i<15;i++)set(14-i,8,bit(i));
+  for(let i=0;i<8;i++)set(n-1-i,8,bit(i));for(let i=8;i<15;i++)set(8,n-15+i,bit(i));set(8,n-8,1)};
+ fmt(0);
+ for(let right=n-1,i=0;right>=1;right-=2){if(right===6)right=5;
+  for(let vt=0;vt<n;vt++)for(let j=0;j<2;j++){const x=right-j,y=((right+1)&2)===0?n-1-vt:vt;
+   if(!fn[y*n+x]&&i<all.length*8){m[y*n+x]=all[i>>>3]>>(7-(i&7))&1;i++}}}
+ const MK=[(x,y)=>(x+y)%2===0,(x,y)=>y%2===0,(x,y)=>x%3===0,(x,y)=>(x+y)%3===0,(x,y)=>(Math.floor(x/3)+Math.floor(y/2))%2===0,
+  (x,y)=>x*y%2+x*y%3===0,(x,y)=>(x*y%2+x*y%3)%2===0,(x,y)=>((x+y)%2+x*y%3)%2===0];
+ const flip=k=>{for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(!fn[y*n+x]&&MK[k](x,y))m[y*n+x]^=1};
+ const score=()=>{let p=0,dark=0;
+  for(let a=0;a<n;a++)for(const row of[0,1]){let run=1;for(let b=1;b<=n;b++){const c=b<n&&(row?m[a*n+b]===m[a*n+b-1]:m[b*n+a]===m[(b-1)*n+a]);if(c)run++;else{if(run>=5)p+=run-2;run=1}}}
+  for(let y=0;y<n-1;y++)for(let x=0;x<n-1;x++){const c=m[y*n+x];if(c===m[y*n+x+1]&&c===m[(y+1)*n+x]&&c===m[(y+1)*n+x+1])p+=3}
+  for(const c of m)dark+=c;return p+Math.floor(Math.abs(dark*20-n*n*10)/(n*n))*10};
+ let best=0,bs=1e9;for(let k=0;k<8;k++){flip(k);fmt(k);const sc=score();if(sc<bs){bs=sc;best=k}flip(k)}
+ flip(best);fmt(best);return{n,m}}
+function qrSVG(text){const q=qrMatrix(text);if(!q)return'';const{n,m}=q;let d='';
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(m[y*n+x])d+=`M${x+4} ${y+4}h1v1h-1z`;
+ return`<svg class="qr" viewBox="0 0 ${n+8} ${n+8}" role="img" aria-label="QR code" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`}
+
 /* ================= LIAISON PAIR-À-PAIR ================= */
 const P2P=typeof RTCPeerConnection!=='undefined';
 const b64u=u=>{let s='';for(let i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
@@ -416,6 +463,48 @@ async function unpack(code){code=code.replace(/\s+/g,'');const m=code.match(/SON
  const st=new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return JSON.parse(await new Response(st).text())}
 function gathered(p){return new Promise(res=>{if(p.iceGatheringState==='complete')return res();const to=setTimeout(res,5000);p.addEventListener('icegatheringstatechange',()=>{if(p.iceGatheringState==='complete'){clearTimeout(to);res()}})})}
 const ice=local=>local?[]:[{urls:'stun:stun.l.google.com:19302'}];
+/* Code compact : on ne garde du SDP que ce qui varie (identifiants ICE, empreinte DTLS, candidats),
+   en binaire, puis on reconstruit un SDP minimal de canal de données de l'autre côté.
+   octet 0 : bits 0-1 setup, bit 2 Wi-Fi local, bit 3 réponse. */
+const SETUP=['actpass','active','passive'],CTYP=['host','srflx','relay'],CPRI=[2122260223,1686052607,41885439];
+function v6bytes(a){if(/[.%]/.test(a))return null;const parts=a.split('::');if(parts.length>2)return null;
+ const H=parts[0]?parts[0].split(':'):[],T=parts.length>1&&parts[1]?parts[1].split(':'):[],fill=parts.length>1?8-H.length-T.length:0;
+ if(parts.length===1&&H.length!==8||fill<0)return null;const b=[];
+ for(const x of[...H,...Array(fill).fill('0'),...T]){if(!/^[0-9a-f]{1,4}$/i.test(x))return null;const v=parseInt(x,16);b.push(v>>8,v&255)}return b}
+function addrBytes(a){let m=a.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);if(m)return[0,+m[1],+m[2],+m[3],+m[4]];
+ m=a.match(/^([0-9a-f]{8})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{12})\.local$/i);
+ if(m)return[2,...m.slice(1).join('').match(/../g).map(h=>parseInt(h,16))];
+ const b=v6bytes(a);return b?[1,...b]:null}
+function sdpMin(sdp,local,answer){
+ const g=k=>{const m=sdp.match(new RegExp('^a='+k+':(.+)$','m'));return m?m[1].trim():null};
+ const u=g('ice-ufrag'),p=g('ice-pwd'),s=SETUP.indexOf(g('setup')),f=sdp.match(/^a=fingerprint:sha-256 ([0-9A-Fa-f:]+)/m);
+ if(!u||!p||!f||s<0||g('mid')!=='0'||!/^[\x21-\x7e]{1,255}$/.test(u)||!/^[\x21-\x7e]{1,255}$/.test(p))return null;
+ const fp=f[1].split(':').map(h=>parseInt(h,16));if(fp.length!==32)return null;
+ const out=[s|(local?4:0)|(answer?8:0)],str=x=>{out.push(x.length);for(const c of x)out.push(c.charCodeAt(0))};
+ str(u);str(p);out.push(...fp);let n=0;
+ for(const m of sdp.matchAll(/^a=candidate:\S+ 1 udp \d+ (\S+) (\d+) typ (host|srflx|relay)/gim)){
+  const a=addrBytes(m[1]),port=+m[2];if(!a||port<1||port>65535)continue;
+  out.push(CTYP.indexOf(m[3].toLowerCase())|a[0]<<2,...a.slice(1),port>>8,port&255);n++}
+ return n?new Uint8Array(out):null}
+function sdpMax(b){let i=0;const b0=b[i++],hex=v=>v.toString(16).padStart(2,'0');
+ const rd=()=>{const l=b[i++];let x='';for(let k=0;k<l;k++)x+=String.fromCharCode(b[i++]);return x};
+ const u=rd(),p=rd(),fp=[...b.slice(i,i+32)].map(v=>hex(v).toUpperCase()).join(':');i+=32;
+ if((b0&3)>2||!u||!p||i>b.length)throw new Error('code');const c=[];
+ while(i<b.length){const tb=b[i++],t=tb&3,ak=tb>>2;let ip;if(t>2||ak>2)throw new Error('code');
+  if(ak===0){ip=[...b.slice(i,i+4)].join('.');i+=4}
+  else{const h=[...b.slice(i,i+16)].map(hex).join('');i+=16;
+   ip=ak===1?h.match(/..../g).join(':'):`${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}.local`}
+  const port=b[i]<<8|b[i+1];i+=2;if(i>b.length)throw new Error('code');
+  c.push(`a=candidate:${c.length} 1 udp ${CPRI[t]-c.length} ${ip} ${port} typ ${CTYP[t]}${t?' raddr 0.0.0.0 rport 0':''}`)}
+ if(!c.length)throw new Error('code');
+ const sdp=['v=0',`o=- ${Date.now()} 2 IN IP4 127.0.0.1`,'s=-','t=0 0','a=group:BUNDLE 0','m=application 9 UDP/DTLS/SCTP webrtc-datachannel','c=IN IP4 0.0.0.0',
+  `a=ice-ufrag:${u}`,`a=ice-pwd:${p}`,`a=fingerprint:sha-256 ${fp}`,`a=setup:${SETUP[b0&3]}`,'a=mid:0','a=sctp-port:5000','a=max-message-size:262144',...c,'a=end-of-candidates'].join('\r\n')+'\r\n';
+ return{k:b0&8?'a':'o',sdp,l:!!(b0&4)}}
+async function makeCode(sdp,k,local){const b=sdpMin(sdp,local,k==='a');if(b)return'SONAR-C'+b64u(b);return pack({[k]:sdp,l:local?1:0})}
+async function readCode(text){const m=String(text).replace(/\s+/g,'').match(/SONAR-([CZJ])([A-Za-z0-9_-]+)/);if(!m)throw new Error('code');
+ if(m[1]==='C')return sdpMax(ub64(m[2]));
+ const d=await unpack('SONAR-'+m[1]+m[2]);
+ if(typeof d.o==='string')return{k:'o',sdp:d.o,l:!!d.l};if(typeof d.a==='string')return{k:'a',sdp:d.a,l:!!d.l};throw new Error('code')}
 let link='solo';
 function wireDC(ch,host,onOpen){
  dc=ch;
@@ -428,15 +517,15 @@ async function hostOffer(local){
  pc=new RTCPeerConnection({iceServers:ice(local)});
  const ch=pc.createDataChannel('sonar',{ordered:true});
  await pc.setLocalDescription(await pc.createOffer());await gathered(pc);
- return{ch,code:await pack({o:pc.localDescription.sdp})};
+ return{ch,code:await makeCode(pc.localDescription.sdp,'o',local)};
 }
-async function hostAccept(code){const d=await unpack(code);if(typeof d.a!=='string')throw new Error('code');await pc.setRemoteDescription({type:'answer',sdp:d.a})}
-async function joinAnswer(code,local,onOpen){
- const d=await unpack(code);if(typeof d.o!=='string')throw new Error('code');
- pc=new RTCPeerConnection({iceServers:ice(local)});
+async function hostAccept(code){const d=await readCode(code);if(d.k!=='a')throw new Error('own');await pc.setRemoteDescription({type:'answer',sdp:d.sdp})}
+async function joinAnswer(code,onOpen){
+ const d=await readCode(code);if(d.k!=='o')throw new Error('ans');
+ pc=new RTCPeerConnection({iceServers:ice(d.l)});
  pc.ondatachannel=ev=>wireDC(ev.channel,false,onOpen);
- await pc.setRemoteDescription({type:'offer',sdp:d.o});await pc.setLocalDescription(await pc.createAnswer());await gathered(pc);
- return pack({a:pc.localDescription.sdp});
+ await pc.setRemoteDescription({type:'offer',sdp:d.sdp});await pc.setLocalDescription(await pc.createAnswer());await gathered(pc);
+ return makeCode(pc.localDescription.sdp,'a',d.l);
 }
 function send(m){if(isHost)exec(localSt,m,false);else if(dc&&dc.readyState==='open')dc.send(JSON.stringify({k:'cmd',m}))}
 
@@ -630,43 +719,73 @@ function menu(){
  <button data-m="coop" class="mp"><b>Coopération à deux postes</b><small>Un opérateur sonar et un commandant sur le même sous-marin.</small></button>
  <button data-m="duel" class="mp"><b>Duel</b><small>Deux sous-marins se chassent. Le premier qui valide une solution de tir gagne.</small></button>
  <button data-m="asym" class="mp"><b>Sous-marin contre frégate</b><small>Rapide et bruyante contre lent et discret. Une heure de jeu.</small></button>
- <button data-m="join" class="mp"><b>Rejoindre une partie</b><small>Colle le code d'invitation reçu de l'hôte.</small></button></div>
- <p class="dim">${P2P?'Le multijoueur relie directement deux navigateurs, sans serveur de jeu : vous échangez deux codes (par message, mail…).':'Le multijoueur n\'est pas disponible dans cette fenêtre (pas de WebRTC). Ouvre le fichier dans Chrome, Safari ou Firefox, hors de Claude.'}</p>`;
+ <button data-m="join" class="mp"><b>Rejoindre une partie</b><small>Ouvre le lien reçu de l'hôte, ou colle son code.</small></button></div>
+ <p class="dim">${P2P?'Le multijoueur relie directement deux navigateurs, sans serveur de jeu : l\'hôte envoie un lien, l\'autre joueur renvoie un code (par message, mail…).':'Le multijoueur n\'est pas disponible dans cette fenêtre (pas de WebRTC). Ouvre le fichier dans Chrome, Safari ou Firefox, hors de Claude.'}</p>`;
  openOv();if(!P2P)$$('.mp').forEach(b=>b.disabled=true);
  $$('[data-m]').forEach(b=>b.onclick=()=>{const m=b.dataset.m;if(m==='solo'){closeLink();startHost('solo',{})}else if(m==='join')joinView();else hostView(m)});
 }
 function closeLink(){if(dc){dc.onclose=null;dc.onmessage=null}try{dc&&dc.close()}catch(e){}try{pc&&pc.close()}catch(e){}dc=null;pc=null;link='solo'}
 const copyBtn=(id,ta)=>{$(id).onclick=async()=>{const t=$(ta).value;try{await navigator.clipboard.writeText(t);$(id).textContent='Copié'}catch(e){$(ta).select();try{document.execCommand('copy');$(id).textContent='Copié'}catch(_){$(id).textContent='Sélectionné : copie-le'}}}};
-const shareBtn=(id,ta)=>{const b=$(id);if(!navigator.share){b.hidden=true;return}b.onclick=()=>navigator.share({text:$(ta).value}).catch(()=>{})};
+const shareBtn=(id,ta,cp)=>{const b=$(id);if(!navigator.share){b.hidden=true;$(cp).classList.add('go');return}
+ b.onclick=()=>{const v=$(ta).value;navigator.share(/^https?:/.test(v)?{title:'Oreille d\'or',text:'Rejoins ma partie de sonar :',url:v}:{text:v}).catch(()=>{})}};
+const baseURL=()=>location.href.split('#')[0],inviteURL=code=>baseURL()+'#j='+code,answerURL=code=>baseURL()+'#a='+code;
+/* le QR de réponse ouvre un nouvel onglet chez l'hôte : il transmet le code à l'onglet de la partie */
+const BC='BroadcastChannel'in window?new BroadcastChannel('oreille-dor'):null;
+if(BC)BC.onmessage=e=>{const d=e.data||{};if(d.a&&ansHook){ansHook(d.a);BC.postMessage({ack:1})}};
+function relayAnswer(code){
+ $('#card').innerHTML='<h1>Réponse reçue</h1><p class="st" id="rl">Transmission à la partie…</p>';openOv();
+ let done=false;if(BC){const h=e=>{if(e.data&&e.data.ack){done=true;BC.removeEventListener('message',h);$('#rl').textContent='Code transmis à l\'onglet de la partie. Tu peux fermer cet onglet et y retourner.'}};BC.addEventListener('message',h);BC.postMessage({a:code})}
+ setTimeout(()=>{if(done)return;$('#card').innerHTML=`<h1>Réponse reçue</h1><p>Aucune partie en attente dans ce navigateur. Copie ce code et colle-le dans la partie de l'hôte :</p><textarea id="rc" readonly>${esc(code)}</textarea><div class="row"><button class="go" id="cpr">Copier</button><button id="back">Menu</button></div>`;copyBtn('#cpr','#rc');$('#back').onclick=menu},1500)}
 const LOCAL='<label class="ck"><input type="checkbox" id="loc"> Wi-Fi local uniquement (aucun serveur externe ; les deux appareils sur le même réseau)</label>';
+let ansHook=null;
+/* QR affiché d'emblée sur ordinateur (on le scanne avec un téléphone), sur demande ailleurs */
+const qrBtn=(id,box,url,hint)=>{const b=$(id),show=on=>{$(box).innerHTML=on?qrSVG(url)+`<p class="dim">${hint}</p>`:'';b.textContent=on?'Masquer le QR':'QR code';b.onclick=()=>show(!on)};
+ show(matchMedia('(pointer:fine)').matches)};
+/* au retour sur l'onglet, l'hôte récupère seul la réponse si le presse-papiers est déjà autorisé */
+async function clipCheck(){if(document.hidden||!ansHook)return;
+ try{const q=await navigator.permissions.query({name:'clipboard-read'});if(q.state!=='granted')return;
+  const t=await navigator.clipboard.readText();if(ansHook&&(await readCode(t)).k==='a')ansHook(t)}catch(e){}}
+document.addEventListener('visibilitychange',clipCheck);addEventListener('focus',clipCheck);
 function hostView(mode){
  const opt=mode==='coop'?`<h3>Ton poste</h3><div class="chips" id="opt"><button data-o="cmd" class="on">Commandant</button><button data-o="sonar">Opérateur sonar</button></div>`:mode==='asym'?`<h3>Ton camp</h3><div class="chips" id="opt"><button data-o="sub" class="on">Sous-marin</button><button data-o="frig">Frégate</button></div>`:'';
- $('#card').innerHTML=`<h1>${MODES[mode]}</h1>${opt}${LOCAL}<div class="row"><button class="go" id="mkinv">Créer l'invitation</button><button id="back">Retour</button></div><div id="inv"></div>`;
+ $('#card').innerHTML=`<h1>${MODES[mode]}</h1>${opt}${LOCAL}<div id="inv"></div><div class="row"><button id="back">Retour</button></div>`;
  let choice=mode==='coop'?'cmd':'sub';
  $$('#opt [data-o]').forEach(b=>b.onclick=()=>{choice=b.dataset.o;$$('#opt [data-o]').forEach(x=>x.classList.toggle('on',x===b))});
- $('#back').onclick=menu;
- $('#mkinv').onclick=async()=>{
-  closeLink();$('#mkinv').disabled=true;$('#inv').innerHTML='<p class="st">Préparation de l\'invitation…</p>';
+ $('#back').onclick=()=>{ansHook=null;closeLink();menu()};
+ const mk=async()=>{
+  ansHook=null;closeLink();$('#loc').disabled=true;$('#inv').innerHTML='<p class="st">Préparation de l\'invitation…</p>';
   try{const{ch,code}=await hostOffer($('#loc').checked);
-   const opt2=mode==='coop'?{role:choice}:mode==='asym'?{side:choice}:{};
-   wireDC(ch,true,()=>{startHost(mode,opt2)});
-   $('#inv').innerHTML=`<h3>1. Envoie ce code à l'autre joueur</h3><textarea id="oc" readonly>${esc(code)}</textarea><div class="row"><button id="cpo">Copier</button><button id="sho">Partager</button></div>
-   <h3>2. Colle ici sa réponse</h3><textarea id="ac" placeholder="Code de réponse (commence par SONAR-)"></textarea><div class="row"><button class="go" id="cn">Connecter</button></div><p class="st" id="hs"></p>`;
-   copyBtn('#cpo','#oc');shareBtn('#sho','#oc');
-   $('#cn').onclick=async()=>{try{await hostAccept($('#ac').value);$('#hs').textContent='Connexion en cours…';setTimeout(()=>{if(link!=='ok')$('#hs').textContent='Toujours pas relié. Essayez sur le même Wi-Fi, ou recommencez sans l\'option « Wi-Fi local ».'},12000)}catch(e){$('#hs').textContent='Code de réponse invalide.'}};
-  }catch(e){$('#inv').innerHTML='<p class="st">Impossible de créer la liaison ici. Ouvre le fichier directement dans ton navigateur.</p>';$('#mkinv').disabled=false}
+   wireDC(ch,true,()=>{ansHook=null;startHost(mode,mode==='coop'?{role:choice}:mode==='asym'?{side:choice}:{})});
+   $('#inv').innerHTML=`<h3>1. Envoie ce lien à l'autre joueur</h3><textarea id="oc" readonly>${esc(inviteURL(code))}</textarea><div class="row"><button class="go" id="sho">Partager le lien</button><button id="cpo">Copier</button><button id="qro">QR code</button></div><div id="qri"></div>
+   <h3>2. Colle ici le code qu'il te renvoie</h3><textarea id="ac" placeholder="Code de réponse (commence par SONAR-). La connexion démarre dès que tu le colles."></textarea><div class="row"><button id="pst">Coller</button></div><p class="st" id="hs"></p>`;
+   copyBtn('#cpo','#oc');shareBtn('#sho','#oc','#cpo');qrBtn('#qro','#qri',inviteURL(code),'Scanne-le avec l\'appareil photo de l\'autre téléphone.');
+   let tried='';
+   const tryAns=async()=>{const v=$('#ac').value.trim();if(!/SONAR-/.test(v)||v===tried||$('#ac').readOnly)return;tried=v;
+    try{await hostAccept(v);ansHook=null;$('#ac').readOnly=true;$('#hs').textContent='Connexion en cours…';
+     setTimeout(()=>{if(link!=='ok'&&$('#hs'))$('#hs').textContent='Toujours pas relié. Essayez sur le même Wi-Fi, ou recommencez sans l\'option « Wi-Fi local ».'},12000)}
+    catch(e){$('#hs').textContent=e.message==='own'?'C\'est ton propre code d\'invitation : colle celui que l\'autre joueur te renvoie.':'Code de réponse invalide.'}};
+   ansHook=t=>{const a=$('#ac');if(a&&!a.readOnly){a.value=t;tryAns()}};
+   $('#ac').addEventListener('input',tryAns);
+   if(navigator.clipboard&&navigator.clipboard.readText)$('#pst').onclick=async()=>{try{ansHook(await navigator.clipboard.readText())}catch(e){$('#ac').focus();$('#hs').textContent='Colle le code dans la case (appui long, puis Coller).'}};
+   else $('#pst').hidden=true;
+  }catch(e){$('#inv').innerHTML='<p class="st">Impossible de créer la liaison ici. Ouvre le fichier directement dans ton navigateur.</p>'}
+  $('#loc').disabled=false;
  };
+ $('#loc').onchange=mk;mk();
 }
-function joinView(){
- $('#card').innerHTML=`<h1>Rejoindre</h1><h3>1. Colle le code d'invitation</h3><textarea id="ic" placeholder="Code d'invitation (commence par SONAR-)"></textarea>${LOCAL}<div class="row"><button class="go" id="ga">Générer ma réponse</button><button id="back">Retour</button></div><div id="jr"></div>`;
- $('#back').onclick=menu;
- $('#ga').onclick=async()=>{
-  closeLink();isHost=false;W=null;$('#jr').innerHTML='<p class="st">Préparation de la réponse…</p>';
-  try{const code=await joinAnswer($('#ic').value,$('#loc').checked,()=>{const s=$('#js');if(s)s.textContent='Relié. En attente de l\'hôte…'});
-   $('#jr').innerHTML=`<h3>2. Renvoie ce code à l'hôte</h3><textarea id="rc" readonly>${esc(code)}</textarea><div class="row"><button id="cpr">Copier</button><button id="shr">Partager</button></div><p class="st" id="js">En attente que l'hôte colle ta réponse…</p>`;
-   copyBtn('#cpr','#rc');shareBtn('#shr','#rc');
-  }catch(e){$('#jr').innerHTML='<p class="st">Code d\'invitation invalide ou liaison impossible.</p>'}
+function joinView(pre){
+ ansHook=null;
+ $('#card').innerHTML=`<h1>Rejoindre</h1><h3>1. Colle le lien ou le code d'invitation</h3><textarea id="ic" placeholder="Lien ou code d'invitation reçu de l'hôte">${esc(pre||'')}</textarea><div id="jr"></div><div class="row"><button id="back">Retour</button></div>`;
+ $('#back').onclick=()=>{closeLink();menu()};
+ let tried='';
+ const go=async()=>{const v=$('#ic').value.trim();if(!/SONAR-/.test(v)||v===tried)return;tried=v;
+  closeLink();isHost=false;W=null;$('#jr').innerHTML='<p class="st">Préparation de ta réponse…</p>';
+  try{const code=await joinAnswer(v,()=>{const s=$('#js');if(s)s.textContent='Relié. En attente de l\'hôte…'});
+   $('#jr').innerHTML=`<h3>2. Renvoie ce code à l'hôte</h3><textarea id="rc" readonly>${esc(code)}</textarea><div class="row"><button class="go" id="shr">Partager</button><button id="cpr">Copier</button><button id="qrr">QR code</button></div><div id="qrj"></div><p class="st" id="js">En attente que l'hôte colle ta réponse…</p>`;
+   copyBtn('#cpr','#rc');shareBtn('#shr','#rc','#cpr');qrBtn('#qrr','#qrj',answerURL(code),'L\'hôte peut le scanner avec l\'appareil photo de son téléphone, dans le navigateur où la partie est ouverte.');
+  }catch(e){$('#jr').innerHTML=`<p class="st">${e.message==='ans'?'C\'est un code de réponse : il se colle chez l\'hôte. Ici, il faut son lien d\'invitation.':'Code d\'invitation invalide ou liaison impossible.'}</p>`}
  };
+ $('#ic').addEventListener('input',go);if(pre)go();
 }
 
 /* boucle */
@@ -708,7 +827,9 @@ $('#pz').onclick=()=>send({c:'pause'});
 $('#png').onclick=()=>send({c:'ping'});$('#aud').onclick=audioToggle;$('#menu').onclick=menu;
 addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName)||!V)return;if(e.key==='ArrowLeft')send({c:'helm',v:-5});if(e.key==='ArrowRight')send({c:'helm',v:5});if(e.key===' '){e.preventDefault();send({c:'pause'})}});
 
-clearWF();menu();requestAnimationFrame(frame);
+clearWF();menu();
+{const j=location.hash.match(/[#&]([ja])=([^&]+)/);if(j&&P2P){history.replaceState(null,'',baseURL());const c=decodeURIComponent(j[2]);if(j[1]==='j')joinView(c);else relayAnswer(c)}}
+requestAnimationFrame(frame);
 }
 </script>
 </body></html>

@@ -45,14 +45,18 @@ La vitesse fait du bruit : au-delà de 10 nœuds, un sous-marin devient audible 
 
 ## Multijoueur sans serveur
 
-Les deux navigateurs se relient directement par WebRTC. Il n'y a aucun serveur de jeu : les joueurs échangent simplement deux codes, par message, mail ou ce qu'ils veulent.
+Les deux navigateurs se relient directement par WebRTC. Il n'y a aucun serveur de jeu : l'hôte envoie un lien, l'autre joueur renvoie un code court, par message, mail ou ce qu'ils veulent.
 
-1. L'hôte choisit un mode, puis touche **Créer l'invitation** et envoie le code affiché.
-2. L'autre joueur touche **Rejoindre une partie**, colle le code et renvoie le code de réponse.
-3. L'hôte colle la réponse et touche **Connecter**.
+1. L'hôte choisit un mode et touche **Partager le lien**.
+2. L'autre joueur ouvre le lien : son code de réponse est prêt, il touche **Partager** pour le renvoyer.
+3. L'hôte colle ce code : la connexion démarre toute seule.
+
+**Dans la même pièce**, chaque étape a aussi son QR code, affiché d'office sur ordinateur. L'invité scanne celui de l'hôte avec l'appareil photo de son téléphone. Si l'hôte est sur téléphone, il scanne à son tour le QR de réponse : la page qui s'ouvre transmet le code à l'onglet de la partie.
+
+Si le lien ne s'ouvre pas dans le bon navigateur, l'invité peut aussi toucher **Rejoindre une partie** et y coller le lien ou le code.
 
 - **Sur le même Wi-Fi** : coche « Wi-Fi local uniquement ». Aucun serveur externe n'est contacté.
-- **À distance** : laisse la case décochée. Un serveur STUN public (`stun.l.google.com`) sert uniquement à découvrir les adresses ; les données de jeu passent ensuite directement d'un appareil à l'autre. Certains réseaux mobiles ou d'entreprise (NAT symétrique) peuvent bloquer la connexion. Dans ce cas, passez par un partage de connexion ou le même Wi-Fi.
+- **À distance** : laisse la case décochée. Un serveur STUN public (`stun.l.google.com`) sert uniquement à découvrir l'adresse publique de chaque appareil ; aucun serveur TURN (relais) n'est utilisé, et les données de jeu passent ensuite directement d'un appareil à l'autre. Certains réseaux mobiles ou d'entreprise (NAT symétrique) peuvent bloquer la connexion. Dans ce cas, passez par un partage de connexion ou le même Wi-Fi.
 
 L'hôte fait tourner la simulation : il envoie l'état et les lignes de cascade à l'autre joueur, qui renvoie ses ordres.
 
