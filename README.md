@@ -19,17 +19,19 @@ En solo contre l'ordinateur, ou à deux en pair-à-pair direct, sans serveur de 
 
 | Mode | Joueurs | Objectif |
 |---|---|---|
-| **Solo** | 1 | Trouver un sous-marin adverse très discret au milieu du trafic, le classer et valider une solution de tir avant d'être contre-détecté. |
-| **Coopération** | 2 | Même mission sur un seul sous-marin, avec deux postes. L'opérateur sonar voit les écrans acoustiques, le commandant voit le plot tactique. Il faut se parler. |
-| **Duel** | 2 | Deux sous-marins identiques se chassent. Le premier qui valide une solution de tir sur l'autre gagne. |
+| **Solo** | 1 | Trouver un sous-marin adverse très discret au milieu du trafic, le classer, le localiser et le torpiller avant qu'il ne t'entende et ne tire. |
+| **Coopération** | 2 | Même mission sur un seul sous-marin, avec deux postes. L'opérateur sonar voit les écrans acoustiques, le commandant voit le plot tactique, manœuvre et tire. Il faut se parler. |
+| **Duel** | 2 | Deux sous-marins identiques se chassent. Le premier qui torpille l'autre gagne. |
 | **Sous-marin contre frégate** | 2 | Duel asymétrique. La frégate est rapide (28 nœuds) et pinge souvent, mais elle est bruyante. Le sous-marin est lent et discret. Le sous-marin gagne aussi s'il tient une heure. |
+
+Dans tous les modes, chaque joueur a 3 torpilles et 4 leurres, et toucher un bâtiment neutre fait perdre la partie.
 
 ## Les écrans
 
-- **Cascade gisement / temps** : chaque trace verticale est un bruiteur, et le temps défile vers le bas. Touche une trace pour y pointer le faisceau.
-- **LOFAR** (fréquence / temps) : les raies des machines du bruiteur visé, avec l'effet Doppler. Un sous-marin invisible en large bande se trahit parfois par une raie isolée.
-- **DEMON** : l'analyse du bruit d'hélice. Touche le pic de la ligne d'arbre pour afficher ses harmoniques. Le nombre de pales est la fréquence des pales divisée par celle de la ligne d'arbre.
-- **Plot tactique** : pistes, lignes de relèvement, échos de ping et solution TMA, avec le graphe des résidus.
+- **Cascade gisement / temps** : chaque trace verticale est un bruiteur, et le temps défile vers le bas. Touche une trace pour y pointer le faisceau. S'il est pointé sur une piste, il la suit.
+- **LOFAR** (fréquence / temps) : les raies des machines du bruiteur visé, avec l'effet Doppler. Un sous-marin invisible en large bande se trahit parfois par une raie isolée. Touche une raie pour ouvrir le **vernier**, un zoom sur 8 Hz où le décalage Doppler se lit : il donne la vitesse d'approche de la cible.
+- **DEMON** : l'analyse du bruit d'hélice. Touche le pic de la ligne d'arbre pour afficher ses harmoniques. Le nombre de pales est la fréquence des pales divisée par celle de la ligne d'arbre. Une fois la piste classée, le régime donne la vitesse.
+- **Plot tactique** : pistes, lignes de relèvement, échos de ping, torpilles et solution TMA, avec sa zone probable et le graphe des résidus.
 - **Écoute** : l'audio au casque. On entend le bruit de mer, le battement d'hélice au rythme réel des pales, les raies audibles et les pings.
 
 ## Comment jouer
@@ -38,10 +40,14 @@ En solo contre l'ordinateur, ou à deux en pair-à-pair direct, sans serveur de 
 2. **Créer une piste** : le bouton « Créer une piste » suit le bruiteur sous le faisceau.
 3. **Lever l'ambiguïté** : l'antenne remorquée donne deux gisements symétriques par rapport à ton cap. Vire, puis attends qu'elle se stabilise (environ une minute).
 4. **Classer** : Marchand, Pêche, Militaire surface ou Sous-marin, d'après les raies LOFAR et le nombre de pales.
-5. **TMA** (analyse du mouvement de la cible) : tiens une route quelques minutes, vire d'au moins 30°, puis lance la TMA auto. Tu peux aussi régler distance, cap et vitesse à la main jusqu'à un résidu proche de 1°.
-6. **Valider** : la solution doit tomber à moins de 15 % en distance, 10° en gisement, 20° en cap et 3 nœuds en vitesse, avec la bonne classe. Une solution refusée ne dit pas ce qui cloche, et il faut attendre une minute de jeu avant le prochain essai.
+5. **TMA** (analyse du mouvement de la cible) : tiens une route quelques minutes, vire d'au moins 30°, puis lance la TMA auto. Elle affiche une **zone probable**, par exemple « 4,1 à 5,2 km » : tant que la zone est large, la solution n'est pas fiable, même avec un faible résidu. Pour la resserrer, vire encore, ou donne à la piste sa vitesse (DEMON), un Doppler (LOFAR) ou un écho de ping.
+6. **Tirer** : la torpille est filoguidée. Elle rejoint le but à 30 nœuds, corrigée par tes relèvements tant que tu gardes le contact, puis attaque à 50 nœuds. Allumée trop tôt ou trop tard à cause d'une mauvaise distance, elle s'épuise ou passe à côté. Il faut une minute entre deux tirs.
 
-La vitesse fait du bruit : au-delà de 10 nœuds, un sous-marin devient audible de loin. « Émettre un ping » n'est pas un mode : chaque appui envoie une seule impulsion active. Elle donne la distance des échos, mais elle révèle ta position, puis il faut attendre la recharge.
+**Rester discret.** La vitesse fait du bruit. Au-delà d'un seuil, l'hélice cavite et s'entend de très loin ; plus tu es profond, plus ce seuil est haut (9,6 nœuds à 60 m, 15 nœuds à 200 m). La **couche** arrête une bonne partie du son : passe dessous ou dessus pour te cacher, et change d'immersion pour écouter ce qui se cache de l'autre côté.
+
+**Le ping** n'est pas un mode : chaque appui envoie une seule impulsion. Les échos reviennent après leur aller-retour (13 s pour 10 km) et donnent la distance, mais tu révèles ta position. Il faut ensuite attendre la recharge.
+
+**Une torpille arrive** : le temps repasse à ×1 et son relèvement s'affiche en rouge. Accélère, éloigne-toi, change de côté de la couche et largue un leurre.
 
 **Au clavier** : ← et → changent le cap de 5°, Espace met en pause, Échap ouvre et ferme le menu. En solo, le menu met la partie en pause.
 
@@ -75,13 +81,15 @@ L'hôte fait tourner la simulation : il envoie l'état et les lignes de cascade 
 Le modèle est simplifié mais repose sur les principes réels du sonar passif :
 
 - **Bilan sonar** : niveau source, pertes de propagation (sphériques puis cylindriques, plus l'absorption), bruit ambiant, bruit propre, gain d'antenne et seuil de détection.
+- **Couche** (thermocline) : tirée au hasard entre 75 et 130 m, elle coûte jusqu'à 10 dB au son qui la traverse, et le double à un écho.
 - **Bruit propre** croissant avec la vitesse. L'antenne remorquée est moins gênée par son propre bruit, mais elle est instable après un virage.
 - **Antennes** : l'antenne d'étrave a un angle mort arrière. L'antenne remorquée a une ambiguïté bâbord/tribord et une résolution dégradée dans l'axe.
-- **Signatures** : raies tonales par type de bâtiment, effet Doppler, nombre de pales, et régime d'hélice qui suit la vitesse.
-- **TMA par relèvements seuls** : la distance n'est observable qu'après une manœuvre du porteur.
-- **Contre-détection** : en solo, le sous-marin adverse t'entend selon ta vitesse et réagit.
+- **Signatures** : raies tonales par type de bâtiment, effet Doppler, nombre de pales, régime d'hélice proportionnel à la vitesse et cavitation qui dépend de l'immersion.
+- **TMA par relèvements seuls** : la distance n'est observable qu'après une manœuvre du porteur, et l'incertitude est calculée et affichée. Si la cible a manœuvré, seules les mesures récentes comptent.
+- **Son à sa vitesse** : les échos et les interceptions arrivent avec le retard de leur trajet, à 1500 m/s.
+- **Manœuvres** : le trafic change de route selon son métier. En solo, le sous-marin adverse te cherche, ralentit pour écouter au moindre doute, s'approche en zigzag, tire, et esquive tes torpilles avec ses leurres.
 
-Toutes les valeurs et signatures sont **fictives**. Pas de propagation par rayons ni de thermocline pour l'instant.
+Toutes les valeurs et signatures sont **fictives**. La propagation n'est pas calculée par rayons : la couche est une simple perte, sans zone d'ombre ni de convergence.
 
 ## Installation
 
@@ -122,12 +130,11 @@ echo "export {joinRoom} from 'trystero'" | npx esbuild --bundle --minify --forma
   --global-name=Trystero --target=es2022 --legal-comments=none > trystero.js
 ```
 
-Remets en tête du fichier le commentaire de licence, place-le dans `lib/` avec son numéro de version, puis change la constante `LIB` dans `index.html`. La liste des relais est dans la constante `RELAYS`. Les deux joueurs doivent avoir la même version.
+Remets en tête du fichier le commentaire de licence, place-le dans `lib/` avec son numéro de version, puis change la constante `LIB` dans `index.html`. La liste des relais est dans la constante `RELAYS`. Les deux joueurs doivent avoir la même version. Si tu changes le format des échanges entre joueurs, augmente aussi la constante `PROTO` : le jeu refuse alors de relier deux versions différentes.
 
 ## Pistes d'évolution
 
-- Thermocline et couches de propagation, avec choix de l'immersion
-- Torpilles et contre-mesures
+- Propagation par rayons : zones d'ombre et de convergence, écho du fond
 - Sonar d'interception plus détaillé, classification de l'émetteur
 - Scénarios et niveaux de difficulté
 

@@ -14,7 +14,7 @@ function page() {
   const src = fs.readFileSync(path.join(RACINE, 'index.html'), 'utf8')
   if (src.split(DEMARRAGE).length !== 2) throw new Error('Ligne de démarrage introuvable dans index.html : adapter DEMARRAGE')
   const acces = `window.jeu={get W(){return W},get V(){return V},get dc(){return dc},get room(){return room},get link(){return link},
-    newWorld,wStep,acoustics,autoTMA,validate,exec,endGame,vm,solAt,dAng,qrSVG};`
+    TYPES,UI,newWorld,preroll,wStep,acoustics,autoTMA,exec,launch,decoy,span,slOf,cavV,layer,endGame,vm,solAt,dAng,qrSVG};`
   return src.replace(DEMARRAGE, () => acces + DEMARRAGE)
 }
 
