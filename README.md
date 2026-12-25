@@ -39,9 +39,11 @@ En solo contre l'ordinateur, ou à deux en pair-à-pair direct, sans serveur de 
 3. **Lever l'ambiguïté** : l'antenne remorquée donne deux gisements symétriques par rapport à ton cap. Vire, puis attends qu'elle se stabilise (environ une minute).
 4. **Classer** : Marchand, Pêche, Militaire surface ou Sous-marin, d'après les raies LOFAR et le nombre de pales.
 5. **TMA** (analyse du mouvement de la cible) : tiens une route quelques minutes, vire d'au moins 30°, puis lance la TMA auto. Tu peux aussi régler distance, cap et vitesse à la main jusqu'à un résidu proche de 1°.
-6. **Valider** : la solution doit tomber à moins de 15 % en distance, 20° en cap et 3 nœuds en vitesse.
+6. **Valider** : la solution doit tomber à moins de 15 % en distance, 10° en gisement, 20° en cap et 3 nœuds en vitesse, avec la bonne classe. Une solution refusée ne dit pas ce qui cloche, et il faut attendre une minute de jeu avant le prochain essai.
 
 La vitesse fait du bruit : au-delà de 10 nœuds, un sous-marin devient audible de loin. « Émettre un ping » n'est pas un mode : chaque appui envoie une seule impulsion active. Elle donne la distance des échos, mais elle révèle ta position, puis il faut attendre la recharge.
+
+**Au clavier** : ← et → changent le cap de 5°, Espace met en pause, Échap ouvre et ferme le menu. En solo, le menu met la partie en pause.
 
 ## Multijoueur sans serveur
 
@@ -52,7 +54,7 @@ Les deux navigateurs se relient directement par WebRTC. Il n'y a aucun serveur d
 
 L'invité peut aussi toucher **Rejoindre une partie** et taper le code à 8 caractères.
 
-Si l'invité perd la connexion ou recharge la page, il retrouve sa place dans la partie en rouvrant le même lien. L'hôte, lui, doit garder la page ouverte à l'écran : c'est son navigateur qui fait tourner la partie.
+Si l'invité perd la connexion ou recharge la page, il retrouve sa place dans la partie en rouvrant le même lien. L'hôte, lui, doit garder la page ouverte : c'est son navigateur qui fait tourner la partie. Sur ordinateur, elle continue s'il change d'onglet. Sur téléphone, elle se fige tant que la page n'est pas à l'écran, et l'invité en est averti. Le jeu empêche la mise en veille de l'écran quand le navigateur le permet.
 
 **Ce qui passe par des tiers** : pour la mise en relation seulement, des relais [Nostr](https://nostr.com) publics transportent des messages chiffrés, et des serveurs STUN publics (Google, Cloudflare) indiquent à chaque appareil son adresse publique. Les données de jeu passent ensuite directement d'un appareil à l'autre. Aucun serveur TURN (relais) n'est utilisé : certains réseaux mobiles ou d'entreprise (NAT symétrique) peuvent bloquer la connexion. Dans ce cas, passez par un partage de connexion ou le même Wi-Fi.
 
@@ -83,7 +85,7 @@ Toutes les valeurs et signatures sont **fictives**. Pas de propagation par rayon
 
 ## Installation
 
-Aucune compilation : le jeu tient dans `index.html`. La seule bibliothèque, Trystero, est fournie dans `lib/` et n'est chargée qu'en multijoueur.
+Aucune compilation : le jeu tient dans `index.html`. La seule bibliothèque, Trystero, est fournie dans `lib/` et n'est chargée qu'en multijoueur. En solo, le jeu ne contacte aucun autre serveur que celui qui l'héberge.
 
 - **En local** : ouvre `index.html` dans Chrome, Firefox ou Safari. Les liens d'invitation pointent alors vers la version en ligne.
 - **Sur ton propre serveur** : il faut du HTTPS, que Trystero exige pour chiffrer la mise en relation.
@@ -95,9 +97,21 @@ Le multijoueur ne fonctionne pas dans les environnements qui bloquent WebRTC, co
 
 ```
 index.html   le jeu complet (HTML, CSS, JavaScript)
-lib/         Trystero, compilé en un seul fichier (licence MIT)
+lib/         Trystero, compilé en un seul fichier
+fonts/       police Barlow Semi Condensed
+tests/       tests automatiques, à lancer en local
 docs/        captures d'écran du README
 .nojekyll    désactive Jekyll sur GitHub Pages
+```
+
+### Lancer les tests
+
+Il faut Node 22 ou plus récent. Les tests jouent de vraies parties dans Chromium, à un et à deux joueurs, avec un faux relais : aucun accès à Internet n'est nécessaire une fois l'installation faite.
+
+```sh
+npm install
+npx playwright install chromium
+npm test
 ```
 
 ### Mettre à jour Trystero
@@ -116,3 +130,7 @@ Remets en tête du fichier le commentaire de licence, place-le dans `lib/` avec 
 - Torpilles et contre-mesures
 - Sonar d'interception plus détaillé, classification de l'émetteur
 - Scénarios et niveaux de difficulté
+
+## Licence
+
+Le jeu est sous licence [MIT](LICENSE). Trystero est aussi sous licence MIT, et la police Barlow sous [SIL Open Font License](fonts/OFL.txt).

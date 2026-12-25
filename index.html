@@ -3,9 +3,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Oreille d'or</title>
 <meta name="description" content="Simulation de sonar de sous-marin moderne, en solo ou à deux en pair-à-pair.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
+@font-face{font-family:'Barlow Semi Condensed';font-weight:400;font-display:swap;src:url(fonts/barlow-semi-condensed-400.woff2) format('woff2')}
+@font-face{font-family:'Barlow Semi Condensed';font-weight:600;font-display:swap;src:url(fonts/barlow-semi-condensed-600.woff2) format('woff2')}
+@font-face{font-family:'Barlow Semi Condensed';font-weight:700;font-display:swap;src:url(fonts/barlow-semi-condensed-700.woff2) format('woff2')}
 /* VOICE: console d'opérateur sonar, sobre, technique, de nuit.
    IDEA: une console multi-écrans de central opérations, reliée à un autre bâtiment.
    PICTURE: les cascades sonar elles-mêmes, plein cadre.
@@ -60,6 +61,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:34px;margin:0}
 .ping{border-color:var(--bad);color:#ffcbc6}.ping.tx{background:var(--bad);color:#fff}.ping.cd{opacity:.55;border-style:dashed}
 .ov{position:fixed;inset:0;background:#030809ea;display:flex;align-items:flex-start;justify-content:center;padding:16px;z-index:9;overflow:auto}
 .card{width:100%;max-width:580px;margin:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px}
+.card:focus{outline:none}
 .card h1{font-size:34px;line-height:1.05;margin:0 0 12px;font-weight:700;text-wrap:balance}
 .card h3{font-size:17px;margin:16px 0 6px}
 .card ul{padding-left:20px}.card li{margin:7px 0}
@@ -83,7 +85,7 @@ body.r-sonar .cmd-only,body.r-cmd .son-only{display:none!important}
 </style></head><body class="r-all">
 
 <header class="bar">
-  <div><small>Horloge</small><b id="clk">0:00:00</b></div>
+  <div><small id="clab">Horloge</small><b id="clk">0:00:00</b></div>
   <div><small>Cap</small><b id="hdg">090°</b><em id="hdgo"></em></div>
   <div><small>Vitesse</small><b id="spd">6,0 nds</b></div>
   <div><small><span id="mlab">Exposition</span> <span id="mtxt" style="white-space:nowrap">0 %</span></small><div class="meter"><i id="mbar"></i></div></div>
@@ -154,7 +156,7 @@ body.r-sonar .cmd-only,body.r-cmd .son-only{display:none!important}
   <div class="grp"><button id="png" class="ping cmd-only">Émettre un ping</button><button id="aud">Écoute</button><button id="menu">Menu</button></div>
 </footer>
 
-<div class="ov" id="ov"><div class="card" id="card"></div></div>
+<div class="ov" id="ov"><div class="card" id="card" role="dialog" aria-modal="true" aria-label="Menu et consignes" tabindex="-1"></div></div>
 
 <script>
 {
@@ -179,6 +181,7 @@ const TYPES={
 };
 const CLS=['Marchand','Pêche','Militaire surface','Sous-marin'];
 const COLS=['#5fe0cf','#ffb14a','#c4a8ff','#8fe07a','#ff8ab8','#7fb8ff'];
+const HUNT=3600,VAL_WAIT=60; /* durée de la chasse par la frégate, délai après une solution refusée (s) */
 const MODES={solo:'Solo',coop:'Coopération',duel:'Duel',asym:'Sous-marin contre frégate'};
 const LUT=new Uint8ClampedArray(768);
 {const st=[[0,[4,10,12]],[.35,[14,48,54]],[.6,[50,130,132]],[.82,[150,218,212]],[1,[248,255,252]]];
@@ -194,7 +197,7 @@ function newWorld(mode,opt){
  const pickB=()=>{let b,n=0;do{b=R(0,360);n++}while(n<300&&!brs.every(x=>Math.abs(dAng(x,b))>28));brs.push(b);return b};
  const traffic=k=>{const T=TYPES[k],b=pickB(),[x,y]=at(b,R(...T.rng)),c=T.enemy?nb(b+180+(Math.random()<.5?-1:1)*R(55,100)):R(0,360);W.ents.push(mkEnt(T,x,y,c,R(...T.spd),{ai:true}))};
  const player=(kind,x,y,h,v)=>{const e=mkEnt(kind==='sub'?TYPES.smn:TYPES.freg,x,y,h,v,{kind,ai:false});W.ents.push(e);return e};
- const station=(id,e)=>{const s={id,ent:e,arr:'tow',sel:0,tracks:[],fixes:[],pingT:-999,pingX:0,pingY:0,nid:1,msg:'',msgK:'',msgSeq:0,say:'',saySeq:0,meter:(mode==='solo'||mode==='coop')?0:null,beamMark:false,sinks:[],ac:[],stable:true,end:null};W.sts.push(s);return s};
+ const station=(id,e)=>{const s={id,ent:e,arr:'tow',sel:0,tracks:[],fixes:[],pingT:-999,pingX:0,pingY:0,nid:1,msg:'',msgK:'',msgSeq:0,say:'',saySeq:0,meter:(mode==='solo'||mode==='coop')?0:null,beamMark:false,sinks:[],ac:[],stable:true,end:null,valT:-999};W.sts.push(s);return s};
  if(mode==='solo'||mode==='coop'){station('A',player('sub',0,0,90,6));['cargo','cargo','peche','freg','smn'].forEach(traffic)}
  else if(mode==='duel'){const a=player('sub',0,0,90,6),b=pickB(),[x,y]=at(b,R(14000,20000)),e=player('sub',x,y,R(0,360),6);station('A',a);station('B',e);['cargo','cargo','peche','freg'].forEach(traffic)}
  else{const s=player('sub',0,0,90,6),b=pickB(),[x,y]=at(b,R(16000,22000)),f=player('frig',x,y,nb(b+180+R(-60,60)),14);
@@ -232,7 +235,7 @@ function wStep(pre){
  if(!pre){
   aiEnemy();
   for(const e of W.ents)if(e.ai&&e.T.ping&&(W.t+e.ph)%45===0)for(const s of W.sts)intercept(s,e,false);
-  if(W.mode==='asym'&&W.t-W.t0>=3600){const sub=W.sts.find(s=>s.ent.kind==='sub'),f=W.sts.find(s=>s.ent.kind==='frig');
+  if(W.mode==='asym'&&W.t-W.t0>=HUNT){const sub=W.sts.find(s=>s.ent.kind==='sub'),f=W.sts.find(s=>s.ent.kind==='frig');
    endGame({[sub.id]:{win:true,title:'Évasion réussie',txt:'Une heure sans que la frégate valide de solution sur toi.'},[f.id]:{win:false,title:'Le sous-marin s\'est échappé',txt:'Une heure de chasse sans solution validée.'}})}
  }
  if(W.t%4===0)for(const s of W.sts)emitRows(s);
@@ -323,11 +326,13 @@ function autoTMA(s,tk){
 function validate(s,tk){
  if(!tk.sol)return say(s,'Pas encore de solution : lance la TMA auto ou règle les curseurs.');
  if(!tk.cls)return say(s,'Classe la piste avant de valider.');
+ const wait=VAL_WAIT-(W.t-s.valT);if(wait>0)return say(s,`Prochaine validation possible dans ${wait} s.`);
  const e=tk.e,o=s.ent,[sx,sy]=solAt(tk.sol,W.t),r=Math.hypot(e.x-o.x,e.y-o.y),rs=Math.hypot(sx-o.x,sy-o.y);
- const er=Math.abs(rs-r)/r,ec=Math.abs(dAng(tk.sol.c,e.c)),ev=Math.abs(tk.sol.v-e.v);
- const good=er<.15&&(ec<20||e.v<1.5)&&ev<3,clsOk=tk.cls===e.T.cls;tk.ok=good&&clsOk;
- say(s,`Écarts : distance ${Math.round(er*100)} %, cap ${Math.round(ec)}°, vitesse ${fr(ev)} nds. ${good?'Solution valable.':'Solution hors tolérance (15 %, 20°, 3 nds).'} ${clsOk?'Classification confirmée.':'Classification à revoir.'}`);
- if(!tk.ok)return;
+ const er=Math.abs(rs-r)/r,eb=Math.abs(dAng(Math.atan2(sx-o.x,sy-o.y)/D2R,Math.atan2(e.x-o.x,e.y-o.y)/D2R)),ec=Math.abs(dAng(tk.sol.c,e.c)),ev=Math.abs(tk.sol.v-e.v);
+ tk.ok=er<.15&&eb<10&&(ec<20||e.v<1.5)&&ev<3&&tk.cls===e.T.cls;
+ /* les écarts ne sont donnés qu'une fois la solution acceptée : sinon, on la trouverait par essais successifs */
+ if(!tk.ok){s.valT=W.t;return say(s,`Solution refusée : position, route, vitesse ou classe hors tolérance. Nouvel essai possible dans ${VAL_WAIT} s.`)}
+ say(s,`Solution validée. Écarts : distance ${Math.round(er*100)} %, gisement ${Math.round(eb)}°, cap ${Math.round(ec)}°, vitesse ${fr(ev)} nds.`);
  if(e.ai&&e.T.enemy&&s.meter!==null)endGame({A:{win:true,title:'Solution de tir obtenue',txt:'Sous-marin adverse classé et localisé avant qu\'il ne te détecte. Mission accomplie.'}});
  const foe=W.sts.find(x=>x.ent===e);
  if(foe)endGame({[s.id]:{win:true,title:'Solution de tir validée',txt:'Torpille lancée sur une solution valable : victoire.'},[foe.id]:{win:false,title:'Tu as été pris pour cible',txt:'L\'adversaire a validé une solution de tir sur toi avant que tu ne le fasses.'}});
@@ -366,8 +371,8 @@ function audInfo(s){
 const nameOf=(x,s)=>x===s.ent?'Toi':x.ai?x.T.nom:x.kind==='frig'?'Frégate (joueur)':'Sous-marin (joueur)';
 function vm(s){
  const e=s.ent;
- return{t:W.t,mode:W.mode,kind:e.kind,run:W.run,ts:W.ts,own:{x:e.x,y:e.y,h:e.c,v:e.v,oh:e.oh,ov:e.ov,lt:e.lastTurn},trail:e.trail.slice(-200).map(([x,y])=>[Math.round(x),Math.round(y)]),
-  stable:s.stable,arr:s.arr,sel:s.sel,meter:s.meter,noise:slOf(e),cdMax:e.kind==='frig'?30:90,pingT:s.pingT,pingX:s.pingX,pingY:s.pingY,
+ return{t:W.t,t0:W.t0,mode:W.mode,kind:e.kind,run:W.run,ts:W.ts,own:{x:e.x,y:e.y,h:e.c,v:e.v,oh:e.oh,ov:e.ov,lt:e.lastTurn},trail:e.trail.slice(-200).map(([x,y])=>[Math.round(x),Math.round(y)]),
+  stable:s.stable,arr:s.arr,sel:s.sel,meter:s.meter,noise:slOf(e),cdMax:e.kind==='frig'?30:90,valT:s.valT,pingT:s.pingT,pingX:s.pingX,pingY:s.pingY,
   fixes:s.fixes.filter(f=>W.t-f.t<900),
   tracks:s.tracks.map(t=>{const L=t.meas[t.meas.length-1];return{id:t.id,col:t.col,amb:t.amb,lost:t.lost,ok:t.ok,cls:t.cls,sol:t.sol,sv:t.sv,ping:t.ping,
    last:L?{x:L.x,y:L.y,bt:L.bt,bg:L.bg,b:mb(t,L)}:null,meas:hwin(t).map(m=>[m.t,Math.round(m.x),Math.round(m.y),Math.round(mb(t,m)*100)/100,Math.round(m.h)]),
@@ -570,6 +575,7 @@ function send(m){if(isHost)exec(localSt,m,false);else if(dc&&dc.readyState==='op
 
 /* ================= INTERFACE (alimentée par messages) ================= */
 const cvB=$('#cB'),cvT=$('#cT'),cvL=$('#cL'),cvD=$('#cD'),cvX=$('#cX');
+let heard=0,silent=false;
 let V=null,H=null,demAvg=new Float32Array(200),sig='',seen={msg:-1,say:-1,sv:{}},UI={selT:null,zoom:20,lofCur:null,demCur:null,endShown:false};
 function clearWF(){for(const cv of [cvB,cvT,cvL,cvD]){const c=cv.getContext('2d');c.fillStyle='#040a0c';c.fillRect(0,0,cv.width,cv.height)}demAvg.fill(0)}
 function pushRow(cv,v){
@@ -577,7 +583,7 @@ function pushRow(cv,v){
  const im=c.createImageData(w,1);for(let i=0;i<w;i++){const k=(Math.max(0,Math.min(255,v[i]|0)))*3;im.data[i*4]=LUT[k];im.data[i*4+1]=LUT[k+1];im.data[i*4+2]=LUT[k+2];im.data[i*4+3]=255}c.putImageData(im,0,0);
 }
 function onMsg(m){
- if(m.k==='vm'){if(H&&m.g===H.g)V=m.d}
+ if(m.k==='vm'){if(H&&m.g===H.g){V=m.d;heard=performance.now()}}
  else if(m.k==='row'){pushRow(cvB,m.b);pushRow(cvT,m.t);pushRow(cvL,m.l);pushRow(cvD,m.d);if(m.mk)demAvg.fill(0);if(Array.isArray(m.d))for(let i=0;i<200;i++)demAvg[i]=demAvg[i]*.85+(m.d[i]|0)*.15}
  else if(m.k==='snd')beep(+m.f||1000,+m.dur||.2,Math.min(.4,+m.vol||0),Math.min(8,+m.when||0));
  else if(m.k==='hello')setup(m);
@@ -605,9 +611,9 @@ function brief(){
  $('#card').innerHTML=`<h1>${t}</h1><p>${x}</p>${TIPS}<div class="row">${H.host?'<button class="go" id="bgo">Lancer la partie</button>':'<button class="go" id="bgo">Compris</button><span class="dim">La partie démarre quand l\'hôte la lance.</span>'}</div>`;
  openOv();$('#bgo').onclick=()=>{if(H.host)send({c:'start'});closeOv()};
 }
-function openOv(){$('#ov').hidden=false}
-function closeOv(){$('#ov').hidden=true}
-function showMsg(t,k){const m=$('#msg');m.textContent=t;m.className=k||''}
+function setOv(on){$('#ov').hidden=!on;$$('body>:not(#ov):not(script)').forEach(e=>e.inert=on);if(on)$('#card').focus({preventScroll:true})}
+const openOv=()=>setOv(true),closeOv=()=>setOv(false);
+function showMsg(t,k){const m=$('#msg');if(m.textContent!==t)m.textContent=t;m.className=k||''}
 
 /* audio */
 let A=null;
@@ -707,16 +713,19 @@ const clock=t=>`${Math.floor(t/3600)}:${String(Math.floor(t/60)%60).padStart(2,'
 
 function ui(){
  const o=V.own,an=V.arr==='bow'?(V.kind==='frig'?'coque':'étrave'):'remorquée';
- $('#clk').textContent=clock(V.t);$('#hdg').textContent=b3(o.h)+'°';$('#hdgo').textContent=Math.abs(dAng(o.oh,o.h))>.5?'→ '+b3(o.oh)+'°':'';
+ {const el=V.t-V.t0,asym=V.mode==='asym';$('#clab').textContent=asym?'Temps restant':'Horloge';$('#clk').textContent=clock(asym?Math.max(0,HUNT-el):el)}$('#hdg').textContent=b3(o.h)+'°';$('#hdgo').textContent=Math.abs(dAng(o.oh,o.h))>.5?'→ '+b3(o.oh)+'°':'';
  $('#spd').textContent=fr(o.v)+' nds';$('#oh').textContent=b3(o.oh)+'°';
  let m,lab;if(V.meter!==null){m=V.meter;lab='Exposition'}else{m=Math.max(0,Math.min(100,(V.noise-112)/30*100));lab='Bruit rayonné'}
  $('#mlab').textContent=lab;$('#mbar').style.width=m+'%';$('#mbar').style.background=m>70?'var(--bad)':m>40?'var(--warn)':'var(--acc)';$('#mtxt').textContent=Math.round(m)+' %';
+ {const q=!H.host&&link==='ok'&&performance.now()-heard>4000;if(silent&&!q)seen.msg=-1;silent=q}
  if(V.msgSeq!==seen.msg){seen.msg=V.msgSeq;showMsg(V.msg,V.msgK)}
+ if(silent)showMsg('L\'hôte ne répond plus : la partie est figée tant que sa page n\'est pas affichée à l\'écran.','bad');
  if(link==='lost')showMsg('Liaison perdue avec l\'autre joueur.'+(room?' Elle reprendra dès qu\'il sera de retour.':''),'bad');
  cvB.hidden=V.arr!=='bow';cvT.hidden=V.arr!=='tow';$$('[data-a]').forEach(b=>b.classList.toggle('on',b.dataset.a===V.arr));
  $$('#vs [data-s]').forEach(b=>b.classList.toggle('on',+b.dataset.s===o.ov));$$('#ts [data-t]').forEach(b=>b.classList.toggle('on',+b.dataset.t===V.ts));
  $('#pz').textContent=V.run?'Pause':'Reprendre';$('#pz').classList.toggle('on',!V.run);
  {const pd=V.t-V.pingT,b=$('#png');b.classList.toggle('tx',pd<20);b.classList.toggle('cd',pd>=20&&pd<V.cdMax);b.textContent=pd<20?'Émission en cours…':pd<V.cdMax?`Recharge ${V.cdMax-pd} s`:'Émettre un ping'}
+ {const w=VAL_WAIT-(V.t-V.valT),b=$('#val');b.disabled=w>0;b.textContent=w>0?`Validation dans ${w} s`:'Valider la solution'}
  const tl=V.tracks.filter(t=>t.last).map(t=>({v:nb(t.last.b),col:t.col,txt:t.id}));
  ruler($('#rB'),360,45,v=>b3(v),[{v:o.h,col:'#e8f6f5',tri:true},{v:V.sel,col:'#ffb14a'},...tl],V.arr==='bow'?[[nb(o.h+150),nb(o.h+210),'#ff5a4f55']]:[]);
  $('#kB').style.left=V.sel/360*100+'%';
@@ -745,22 +754,25 @@ function ui(){
 }
 function endCard(){
  const e=V.end,rows=(V.truth||[]).filter(k=>!k.me).map(k=>{const r=Math.hypot(k.x-V.own.x,k.y-V.own.y),b=Math.atan2(k.x-V.own.x,k.y-V.own.y)/D2R;return`<li><b>${esc(k.n)}</b> : ${fr(r/1000)} km au ${b3(b)}°, cap ${b3(k.c)}°, ${fr(k.v)} nds</li>`}).join('');
- $('#card').innerHTML=`<h1>${esc(e.title)}</h1><p>${esc(e.txt)}</p><p class="dim">Durée : ${clock(V.t)}.</p><h3>Situation réelle (visible sur le plot)</h3><ul>${rows}</ul><div class="row">${H.host?'<button class="go" id="again">Rejouer</button>':'<span class="dim">L\'hôte peut relancer une partie.</span>'}<button id="see">Voir le plot</button><button id="tomenu">Menu</button></div>`;
+ $('#card').innerHTML=`<h1>${esc(e.title)}</h1><p>${esc(e.txt)}</p><p class="dim">Durée : ${clock(V.t-V.t0)}.</p><h3>Situation réelle (visible sur le plot)</h3><ul>${rows}</ul><div class="row">${H.host?'<button class="go" id="again">Rejouer</button>':'<span class="dim">L\'hôte peut relancer une partie.</span>'}<button id="see">Voir le plot</button><button id="tomenu">Menu</button></div>`;
  openOv();
  if($('#again'))$('#again').onclick=()=>startHost(W.mode,hostOpt);
  $('#see').onclick=()=>{closeOv();show('tac')};$('#tomenu').onclick=menu;
 }
 
 /* lobby */
+const inGame=()=>isHost?!!W:!!(V&&dc);
+function backToGame(){if(isHost&&W&&W.held){W.held=false;W.run=true}closeOv()}
 function menu(){
- $('#card').innerHTML=`<h1>Oreille d'or</h1><p>Simulation de sonar de sous-marin. Choisis un mode de jeu.</p><div class="modes">
+ const game=inGame(),solo=isHost&&W&&W.mode==='solo',over=V&&V.end;if(solo&&W.run){W.run=false;W.held=true}
+ $('#card').innerHTML=`<h1>Oreille d'or</h1>${game?`<div class="row"><button class="go" id="res">${over?'Revoir le plot':'Reprendre la partie'}</button><span class="dim">${over?'':solo?'En pause.':'Elle continue pendant ce temps.'}</span></div><p>Ou commence une autre partie, ce qui abandonne celle-ci :</p>`:'<p>Simulation de sonar de sous-marin. Choisis un mode de jeu.</p>'}<div class="modes">
  <button data-m="solo"><b>Solo</b><small>Chasse un sous-marin adverse contrôlé par l'ordinateur.</small></button>
  <button data-m="coop" class="mp"><b>Coopération à deux postes</b><small>Un opérateur sonar et un commandant sur le même sous-marin.</small></button>
  <button data-m="duel" class="mp"><b>Duel</b><small>Deux sous-marins se chassent. Le premier qui valide une solution de tir gagne.</small></button>
  <button data-m="asym" class="mp"><b>Sous-marin contre frégate</b><small>Rapide et bruyante contre lent et discret. Une heure de jeu.</small></button>
  <button data-m="join" class="mp"><b>Rejoindre une partie</b><small>Ouvre le lien reçu de l'hôte, ou tape son code.</small></button></div>
  <p class="dim">${P2P?'Le multijoueur relie directement deux navigateurs, sans serveur de jeu : l\'hôte envoie un lien, l\'autre joueur l\'ouvre et la partie commence.':'Le multijoueur n\'est pas disponible dans cette fenêtre (pas de WebRTC). Ouvre le jeu dans Chrome, Safari ou Firefox.'}</p>`;
- openOv();if(!P2P)$$('.mp').forEach(b=>b.disabled=true);
+ openOv();if(game)$('#res').onclick=backToGame;if(!P2P)$$('.mp').forEach(b=>b.disabled=true);
  $$('[data-m]').forEach(b=>b.onclick=()=>{const m=b.dataset.m;if(m==='solo'){closeLink();setHash('');startHost('solo',{})}else if(m==='join')joinView();else hostView(m)});
 }
 function closeLink(){gen++;if(dc)dc.onopen=dc.onclose=dc.onmessage=null;try{dc&&dc.close()}catch(e){}try{pc&&pc.close()}catch(e){}if(room)room.leave().catch(()=>{});dc=null;pc=null;room=null;link='solo'}
@@ -849,16 +861,29 @@ function joinView(pre){
 
 /* boucle */
 let last=performance.now(),acc=0,lastSend=0;
-function frame(now){
- const dt=Math.min(.1,(now-last)/1000);last=now;
+function sim(now,cap){
+ const dt=Math.max(0,Math.min(cap,(now-last)/1000));last=now;
  if(isHost&&W){
   if(W.run&&!W.over){acc+=dt*W.ts;let n=0;while(acc>=1&&n<60){wStep(false);acc-=1;n++;if(W.over)break}}else acc=0;
-  V=vm(localSt);
   if(now-lastSend>400){lastSend=now;const rs=dc&&remoteSt();if(rs&&dc.readyState==='open'){try{dc.send(JSON.stringify({k:'vm',g:W.g,d:vm(rs)}))}catch(e){}}}
  }
+}
+function frame(now){
+ sim(now,.1);if(isHost&&W)V=vm(localSt);
  if(V){try{ui()}catch(e){console.error(e)}}
  audioUpd();requestAnimationFrame(frame);
 }
+/* onglet masqué : le navigateur arrête requestAnimationFrame, ce minuteur continue la partie pour l'autre joueur */
+setInterval(()=>{if(document.hidden&&isHost&&W&&W.mode!=='solo')sim(performance.now(),2)},250);
+/* en solo la partie s'arrête avec l'onglet, le son aussi */
+document.addEventListener('visibilitychange',()=>{if(A&&A.on)document.hidden&&isHost&&W&&W.mode==='solo'?A.ctx.suspend():A.ctx.resume()});
+/* garde l'écran allumé : en veille, le navigateur fige la partie et coupe la liaison */
+let wake=null,wakeAsk=false;
+setInterval(async()=>{
+ const on=!document.hidden&&(!!room||link==='ok'||!!(V&&V.run));
+ if(!on){if(wake){wake.release().catch(()=>{});wake=null}return}
+ if(wake||wakeAsk||!navigator.wakeLock)return;wakeAsk=true;
+ try{const w=wake=await navigator.wakeLock.request('screen');w.onrelease=()=>{if(wake===w)wake=null}}catch(e){}wakeAsk=false},2000);
 
 /* événements */
 function show(v){$$('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));$$('.scr').forEach(s=>s.classList.toggle('show',s.id==='v-'+v))}
@@ -884,7 +909,17 @@ $('#vs').onclick=e=>{const b=e.target.closest('[data-s]');if(b)send({c:'spd',v:+
 $$('#ts [data-t]').forEach(b=>b.onclick=()=>send({c:'ts',v:+b.dataset.t}));
 $('#pz').onclick=()=>send({c:'pause'});
 $('#png').onclick=()=>send({c:'ping'});$('#aud').onclick=audioToggle;$('#menu').onclick=menu;
-addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName)||!V)return;if(e.key==='ArrowLeft')send({c:'helm',v:-5});if(e.key==='ArrowRight')send({c:'helm',v:5});if(e.key===' '){e.preventDefault();send({c:'pause'})}});
+/* un bouton cliqué à la souris ne garde pas le focus : Espace reste le raccourci de pause */
+addEventListener('click',e=>{const b=e.detail>0&&e.target.closest&&e.target.closest('button');if(b)b.blur()});
+addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey)return;
+ if(!$('#ov').hidden){const b=$('#res');if(e.key==='Escape'&&b)b.click();return}
+ if(!V||/INPUT|TEXTAREA/.test(e.target.tagName))return;
+ if(e.key==='ArrowLeft')send({c:'helm',v:-5});
+ else if(e.key==='ArrowRight')send({c:'helm',v:5});
+ else if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();send({c:'pause'})}
+ else if(e.key==='Escape')menu();
+});
 
 function route(){
  const j=location.hash.match(/[#&]([rja])=([^&]+)/);if(!j||!P2P)return;
