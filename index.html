@@ -73,6 +73,7 @@ label.ck{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px
 label.ck input{width:20px;height:20px;accent-color:var(--acc)}
 .st{font-size:15px;color:var(--warn);min-height:22px}
 .qr{display:block;width:min(240px,100%);height:auto;margin:6px 0;background:#fff;border-radius:6px;image-rendering:pixelated}
+.code{font:600 22px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.06em;color:var(--acc);white-space:nowrap}
 .foot{font-size:13px;color:var(--dim);padding:0 12px 14px}
 [hidden]{display:none!important}
 body.r-sonar .cmd-only,body.r-cmd .son-only{display:none!important}
@@ -184,11 +185,11 @@ const LUT=new Uint8ClampedArray(768);
  for(let i=0;i<256;i++){const v=i/255;let k=0;while(k<st.length-2&&v>st[k+1][0])k++;const[a,ca]=st[k],[b,cb]=st[k+1],t=(v-a)/(b-a);for(let j=0;j<3;j++)LUT[i*3+j]=ca[j]+(cb[j]-ca[j])*t}}
 
 /* ================= MONDE (hôte uniquement) ================= */
-let W=null,isHost=false,localSt=null,dc=null,pc=null,hostOpt={};
+let W=null,isHost=false,localSt=null,dc=null,pc=null,hostOpt={},gameNo=0;
 function mkEnt(T,x,y,c,v,ex){const rpm=R(...T.rpm);return Object.assign({T,x,y,c,v,rpm,rpm0:rpm,ph:Math.floor(R(0,45)),oh:c,ov:v,lastTurn:-999,trail:[]},ex)}
 const at=(b,r)=>[r*Math.sin(b*D2R),r*Math.cos(b*D2R)];
 function newWorld(mode,opt){
- W={mode,t:0,t0:0,run:false,ts:5,ents:[],sts:[],over:false};
+ W={g:++gameNo,mode,t:0,t0:0,run:false,ts:5,ents:[],sts:[],over:false};
  const brs=[];
  const pickB=()=>{let b,n=0;do{b=R(0,360);n++}while(n<300&&!brs.every(x=>Math.abs(dAng(x,b))>28));brs.push(b);return b};
  const traffic=k=>{const T=TYPES[k],b=pickB(),[x,y]=at(b,R(...T.rng)),c=T.enemy?nb(b+180+(Math.random()<.5?-1:1)*R(55,100)):R(0,360);W.ents.push(mkEnt(T,x,y,c,R(...T.spd),{ai:true}))};
@@ -365,7 +366,7 @@ function audInfo(s){
 const nameOf=(x,s)=>x===s.ent?'Toi':x.ai?x.T.nom:x.kind==='frig'?'Frégate (joueur)':'Sous-marin (joueur)';
 function vm(s){
  const e=s.ent;
- return{t:W.t,mode:W.mode,kind:e.kind,run:W.run,ts:W.ts,own:{x:e.x,y:e.y,h:e.c,v:e.v,oh:e.oh,ov:e.ov,lt:e.lastTurn},trail:e.trail.slice(-200),
+ return{t:W.t,mode:W.mode,kind:e.kind,run:W.run,ts:W.ts,own:{x:e.x,y:e.y,h:e.c,v:e.v,oh:e.oh,ov:e.ov,lt:e.lastTurn},trail:e.trail.slice(-200).map(([x,y])=>[Math.round(x),Math.round(y)]),
   stable:s.stable,arr:s.arr,sel:s.sel,meter:s.meter,noise:slOf(e),cdMax:e.kind==='frig'?30:90,pingT:s.pingT,pingX:s.pingX,pingY:s.pingY,
   fixes:s.fixes.filter(f=>W.t-f.t<900),
   tracks:s.tracks.map(t=>{const L=t.meas[t.meas.length-1];return{id:t.id,col:t.col,amb:t.amb,lost:t.lost,ok:t.ok,cls:t.cls,sol:t.sol,sv:t.sv,ping:t.ping,
@@ -398,12 +399,20 @@ function startHost(mode,opt){
  isHost=true;hostOpt=opt||{};newWorld(mode,hostOpt);
  localSt=W.sts[0];localSt.sinks=['local'];
  const role=mode==='coop'?(hostOpt.role||'cmd'):'all';
- onMsg({k:'hello',mode,role,kind:localSt.ent.kind,host:true});
- if(dc&&mode!=='solo'){const rs=mode==='coop'?W.sts[0]:W.sts[1];rs.sinks.push(dc);
-  dc.send(JSON.stringify({k:'hello',mode,role:mode==='coop'?(role==='cmd'?'sonar':'cmd'):'all',kind:rs.ent.kind,host:false}))}
+ onMsg({k:'hello',g:W.g,mode,role,kind:localSt.ent.kind,host:true});
+ if(dc&&mode!=='solo'){remoteSt().sinks.push(dc);greet()}
  preroll();
 }
 const remoteSt=()=>W&&(W.mode==='coop'?W.sts[0]:W.sts[1]);
+/* présente la partie à l'autre joueur, au lancement comme à son retour après une coupure */
+function greet(){
+ if(dc.readyState!=='open')return;
+ dc.send(JSON.stringify({k:'hello',g:W.g,mode:W.mode,role:W.mode!=='coop'?'all':hostOpt.role==='sonar'?'cmd':'sonar',kind:remoteSt().ent.kind,host:false}));
+}
+function hostOpen(mode,opt){
+ ansHook=null;if(!W)return startHost(mode,opt);
+ greet();stMsg(localSt,'L\'autre joueur est de retour.'+(W.started&&!W.over?' Appuie sur Reprendre.':''));
+}
 
 /* ================= QR CODE ================= */
 /* Encodeur minimal : mode octet, correction L, versions 1 à 20. Renvoie {n, m} (m[y*n+x] = 1 si noir). */
@@ -452,6 +461,9 @@ function qrSVG(text){const q=qrMatrix(text);if(!q)return'';const{n,m}=q;let d=''
  return`<svg class="qr" viewBox="0 0 ${n+8} ${n+8}" role="img" aria-label="QR code" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`}
 
 /* ================= LIAISON PAIR-À-PAIR ================= */
+/* Deux façons de relier les navigateurs, vues par le jeu comme un même canal de données (dc) :
+   - Trystero (par défaut) : un code de partie suffit, l'échange WebRTC passe par des relais Nostr publics ;
+   - à la main (hors Internet) : l'offre et la réponse WebRTC sont échangées par les joueurs. */
 const P2P=typeof RTCPeerConnection!=='undefined';
 const b64u=u=>{let s='';for(let i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const ub64=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
@@ -505,7 +517,34 @@ async function readCode(text){const m=String(text).replace(/\s+/g,'').match(/SON
  if(m[1]==='C')return sdpMax(ub64(m[2]));
  const d=await unpack('SONAR-'+m[1]+m[2]);
  if(typeof d.o==='string')return{k:'o',sdp:d.o,l:!!d.l};if(typeof d.a==='string')return{k:'a',sdp:d.a,l:!!d.l};throw new Error('code')}
-let link='solo';
+let link='solo',gen=0,room=null;
+const LIB='lib/trystero-0.27.0.min.js',HOST='{"k":"host"}',ABC='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+/* un seul relais commun suffit ; ceux-ci laissent passer les messages éphémères de Trystero (testés en décembre 2026) */
+const RELAYS=['relay.primal.net','relay.snort.social','relay.nostr.net','bucket.coracle.social','nostr.overmind.lol','relay.mostro.network','yabu.me'].map(h=>'wss://'+h);
+let libP=null;
+const loadLib=()=>libP||(libP=new Promise((ok,ko)=>{
+ if(!Promise.withResolvers)Promise.withResolvers=()=>{const d={};d.promise=new Promise((a,b)=>{d.resolve=a;d.reject=b});return d};
+ const s=document.createElement('script');s.src=LIB;s.onload=()=>ok(window.Trystero);s.onerror=()=>{s.remove();libP=null;ko(new Error('lib'))};document.head.append(s)}));
+const newCode=()=>[...crypto.getRandomValues(new Uint8Array(8))].map(b=>ABC[b&31]).join('');
+const showCode=c=>c.slice(0,4)+'-'+c.slice(4);
+function roomCode(text){const m=text.match(/[#&]r=([^&\s]+)/),c=(m?m[1]:text).toUpperCase().replace(/[\s-]+/g,'');return c.length===8&&[...c].every(x=>ABC.includes(x))?c:null}
+/* L'hôte garde un seul siège pour l'autre joueur : s'il se déconnecte puis revient (même navigateur), il le retrouve. */
+async function openRoom(code,host,onOpen,onErr){
+ const g=gen,T=await loadLib();if(g!==gen)return;
+ const r=room=T.joinRoom({appId:'loorisr/oreille-dor',relayConfig:{urls:RELAYS},...(host?{maxUsers:2}:{})},code),act=r.makeAction('jeu');
+ const seat={peer:null,user:null,get readyState(){return seat.peer?'open':'closed'},send(s){if(seat.peer)act.send(s,{target:seat.peer}).catch(()=>{})},close(){}};
+ const sit=(peer,user)=>{seat.peer=peer;seat.user=user;seat.onopen&&seat.onopen()};
+ wireDC(seat,host,onOpen);
+ act.onMessage((s,{peerId,userId})=>{
+  if(peerId===seat.peer){if(seat.onmessage)seat.onmessage({data:s})}
+  else if(!host&&s===HOST&&(!seat.peer||seat.user===userId))sit(peerId,userId)});
+ if(host)r.onPeerJoin(({peerId,userId})=>{if(seat.peer&&seat.user!==userId)return;act.send(HOST,{target:peerId}).catch(()=>{});sit(peerId,userId)});
+ r.onPeerLeave(({peerId})=>{if(peerId===seat.peer){seat.peer=null;seat.onclose&&seat.onclose()}});
+ r.onError(e=>{if(g===gen&&!seat.peer)onErr(e.code)});
+}
+const NOLINK='Le réseau bloque la liaison directe. Essayez sur le même Wi-Fi, ou avec un partage de connexion.';
+const netErr=c=>c==='room-full'?'Cette partie a déjà deux joueurs.':c==='peer-connect-failed'?NOLINK:c==='relay-failed'?'Aucun relais de mise en relation ne répond. Vérifie ta connexion Internet, ou passe par « Relier sans Internet ».'
+ :'La mise en relation n\'a pas pu démarrer. Recharge la page, ou passe par « Relier sans Internet ».';
 function wireDC(ch,host,onOpen){
  dc=ch;
  ch.onopen=()=>{link='ok';onOpen&&onOpen()};
@@ -514,18 +553,18 @@ function wireDC(ch,host,onOpen){
   if(isHost){if(m.k==='cmd')exec(remoteSt(),m.m,true)}else onMsg(m)};
 }
 async function hostOffer(local){
- pc=new RTCPeerConnection({iceServers:ice(local)});
- const ch=pc.createDataChannel('sonar',{ordered:true});
- await pc.setLocalDescription(await pc.createOffer());await gathered(pc);
- return{ch,code:await makeCode(pc.localDescription.sdp,'o',local)};
+ const p=pc=new RTCPeerConnection({iceServers:ice(local)});
+ const ch=p.createDataChannel('sonar',{ordered:true});
+ await p.setLocalDescription(await p.createOffer());await gathered(p);
+ return{ch,code:await makeCode(p.localDescription.sdp,'o',local)};
 }
 async function hostAccept(code){const d=await readCode(code);if(d.k!=='a')throw new Error('own');await pc.setRemoteDescription({type:'answer',sdp:d.sdp})}
 async function joinAnswer(code,onOpen){
  const d=await readCode(code);if(d.k!=='o')throw new Error('ans');
- pc=new RTCPeerConnection({iceServers:ice(d.l)});
- pc.ondatachannel=ev=>wireDC(ev.channel,false,onOpen);
- await pc.setRemoteDescription({type:'offer',sdp:d.sdp});await pc.setLocalDescription(await pc.createAnswer());await gathered(pc);
- return makeCode(pc.localDescription.sdp,'a',d.l);
+ const p=pc=new RTCPeerConnection({iceServers:ice(d.l)});
+ p.ondatachannel=ev=>wireDC(ev.channel,false,onOpen);
+ await p.setRemoteDescription({type:'offer',sdp:d.sdp});await p.setLocalDescription(await p.createAnswer());await gathered(p);
+ return makeCode(p.localDescription.sdp,'a',d.l);
 }
 function send(m){if(isHost)exec(localSt,m,false);else if(dc&&dc.readyState==='open')dc.send(JSON.stringify({k:'cmd',m}))}
 
@@ -538,13 +577,13 @@ function pushRow(cv,v){
  const im=c.createImageData(w,1);for(let i=0;i<w;i++){const k=(Math.max(0,Math.min(255,v[i]|0)))*3;im.data[i*4]=LUT[k];im.data[i*4+1]=LUT[k+1];im.data[i*4+2]=LUT[k+2];im.data[i*4+3]=255}c.putImageData(im,0,0);
 }
 function onMsg(m){
- if(m.k==='vm')V=m.d;
+ if(m.k==='vm'){if(H&&m.g===H.g)V=m.d}
  else if(m.k==='row'){pushRow(cvB,m.b);pushRow(cvT,m.t);pushRow(cvL,m.l);pushRow(cvD,m.d);if(m.mk)demAvg.fill(0);if(Array.isArray(m.d))for(let i=0;i<200;i++)demAvg[i]=demAvg[i]*.85+(m.d[i]|0)*.15}
  else if(m.k==='snd')beep(+m.f||1000,+m.dur||.2,Math.min(.4,+m.vol||0),Math.min(8,+m.when||0));
  else if(m.k==='hello')setup(m);
 }
 function setup(h){
- H={mode:MODES[h.mode]?h.mode:'solo',role:['sonar','cmd','all'].includes(h.role)?h.role:'all',kind:h.kind==='frig'?'frig':'sub',host:!!h.host};
+ H={mode:MODES[h.mode]?h.mode:'solo',role:['sonar','cmd','all'].includes(h.role)?h.role:'all',kind:h.kind==='frig'?'frig':'sub',host:!!h.host,g:h.g};V=null; /* l'état de la partie précédente ne doit plus s'afficher */
  document.body.className='r-'+H.role;clearWF();sig='';seen={msg:-1,say:-1,sv:{}};UI.selT=null;UI.endShown=false;UI.lofCur=null;UI.demCur=null;$('#tres').textContent='';$('#kL').hidden=$('#kD').hidden=true;
  const sp=H.kind==='frig'?[5,10,15,20,28]:[3,6,10,15,20];
  $('#vs').innerHTML='<span>Vitesse</span>'+sp.map(v=>`<button data-s="${v}">${v}</button>`).join('');
@@ -673,7 +712,7 @@ function ui(){
  let m,lab;if(V.meter!==null){m=V.meter;lab='Exposition'}else{m=Math.max(0,Math.min(100,(V.noise-112)/30*100));lab='Bruit rayonné'}
  $('#mlab').textContent=lab;$('#mbar').style.width=m+'%';$('#mbar').style.background=m>70?'var(--bad)':m>40?'var(--warn)':'var(--acc)';$('#mtxt').textContent=Math.round(m)+' %';
  if(V.msgSeq!==seen.msg){seen.msg=V.msgSeq;showMsg(V.msg,V.msgK)}
- if(link==='lost')showMsg('Liaison perdue avec l\'autre joueur.','bad');
+ if(link==='lost')showMsg('Liaison perdue avec l\'autre joueur.'+(room?' Elle reprendra dès qu\'il sera de retour.':''),'bad');
  cvB.hidden=V.arr!=='bow';cvT.hidden=V.arr!=='tow';$$('[data-a]').forEach(b=>b.classList.toggle('on',b.dataset.a===V.arr));
  $$('#vs [data-s]').forEach(b=>b.classList.toggle('on',+b.dataset.s===o.ov));$$('#ts [data-t]').forEach(b=>b.classList.toggle('on',+b.dataset.t===V.ts));
  $('#pz').textContent=V.run?'Pause':'Reprendre';$('#pz').classList.toggle('on',!V.run);
@@ -699,7 +738,7 @@ function ui(){
   const res=resid(tk);let t='';
   if(res){const[sx,sy]=vsolAt(tk.sol,V.t),r=Math.hypot(sx-o.x,sy-o.y),b=Math.atan2(sx-o.x,sy-o.y)/D2R;
    t=`Résidu <b style="color:${res.rms<1.5?'var(--acc)':res.rms<4?'var(--warn)':'var(--bad)'}">${fr(res.rms)}°</b> · Estimation : <b>${fr(r/1000)} km au ${b3(b)}°</b>, cap ${b3(tk.sol.c)}°, ${fr(tk.sol.v)} nds`}
-  else t=`${tk.meas.length} relèvements. Lance la TMA auto ou bouge un curseur.`;
+  else t=`${+tk.meas.length||0} relèvements. Lance la TMA auto ou bouge un curseur.`;
   if(tk.ping)t+=` · Dernier ping : ${fr(tk.ping.r/1000)} km au ${b3(tk.ping.b)}°, il y a ${Math.round((V.t-tk.ping.t)/60)} min`;
   $('#pfx').hidden=!tk.ping;$('#roT').innerHTML=t;drawDots(tk,res)}
  if(V.end&&!UI.endShown){UI.endShown=true;endCard()}
@@ -719,16 +758,19 @@ function menu(){
  <button data-m="coop" class="mp"><b>Coopération à deux postes</b><small>Un opérateur sonar et un commandant sur le même sous-marin.</small></button>
  <button data-m="duel" class="mp"><b>Duel</b><small>Deux sous-marins se chassent. Le premier qui valide une solution de tir gagne.</small></button>
  <button data-m="asym" class="mp"><b>Sous-marin contre frégate</b><small>Rapide et bruyante contre lent et discret. Une heure de jeu.</small></button>
- <button data-m="join" class="mp"><b>Rejoindre une partie</b><small>Ouvre le lien reçu de l'hôte, ou colle son code.</small></button></div>
- <p class="dim">${P2P?'Le multijoueur relie directement deux navigateurs, sans serveur de jeu : l\'hôte envoie un lien, l\'autre joueur renvoie un code (par message, mail…).':'Le multijoueur n\'est pas disponible dans cette fenêtre (pas de WebRTC). Ouvre le fichier dans Chrome, Safari ou Firefox, hors de Claude.'}</p>`;
+ <button data-m="join" class="mp"><b>Rejoindre une partie</b><small>Ouvre le lien reçu de l'hôte, ou tape son code.</small></button></div>
+ <p class="dim">${P2P?'Le multijoueur relie directement deux navigateurs, sans serveur de jeu : l\'hôte envoie un lien, l\'autre joueur l\'ouvre et la partie commence.':'Le multijoueur n\'est pas disponible dans cette fenêtre (pas de WebRTC). Ouvre le jeu dans Chrome, Safari ou Firefox.'}</p>`;
  openOv();if(!P2P)$$('.mp').forEach(b=>b.disabled=true);
- $$('[data-m]').forEach(b=>b.onclick=()=>{const m=b.dataset.m;if(m==='solo'){closeLink();startHost('solo',{})}else if(m==='join')joinView();else hostView(m)});
+ $$('[data-m]').forEach(b=>b.onclick=()=>{const m=b.dataset.m;if(m==='solo'){closeLink();setHash('');startHost('solo',{})}else if(m==='join')joinView();else hostView(m)});
 }
-function closeLink(){if(dc){dc.onclose=null;dc.onmessage=null}try{dc&&dc.close()}catch(e){}try{pc&&pc.close()}catch(e){}dc=null;pc=null;link='solo'}
+function closeLink(){gen++;if(dc)dc.onopen=dc.onclose=dc.onmessage=null;try{dc&&dc.close()}catch(e){}try{pc&&pc.close()}catch(e){}if(room)room.leave().catch(()=>{});dc=null;pc=null;room=null;link='solo'}
 const copyBtn=(id,ta)=>{$(id).onclick=async()=>{const t=$(ta).value;try{await navigator.clipboard.writeText(t);$(id).textContent='Copié'}catch(e){$(ta).select();try{document.execCommand('copy');$(id).textContent='Copié'}catch(_){$(id).textContent='Sélectionné : copie-le'}}}};
 const shareBtn=(id,ta,cp)=>{const b=$(id);if(!navigator.share){b.hidden=true;$(cp).classList.add('go');return}
  b.onclick=()=>{const v=$(ta).value;navigator.share(/^https?:/.test(v)?{title:'Oreille d\'or',text:'Rejoins ma partie de sonar :',url:v}:{text:v}).catch(()=>{})}};
-const baseURL=()=>location.href.split('#')[0],inviteURL=code=>baseURL()+'#j='+code,answerURL=code=>baseURL()+'#a='+code;
+/* ouvert depuis un fichier local, le jeu envoie des liens vers sa version en ligne */
+const baseURL=()=>/^https?:$/.test(location.protocol)?location.href.split('#')[0]:'https://loorisr.github.io/oreille-dor/';
+const roomURL=code=>baseURL()+'#r='+code,inviteURL=code=>baseURL()+'#j='+code,answerURL=code=>baseURL()+'#a='+code;
+const setHash=h=>{try{history.replaceState(null,'',location.href.split('#')[0]+h)}catch(e){}};
 /* le QR de réponse ouvre un nouvel onglet chez l'hôte : il transmet le code à l'onglet de la partie */
 const BC='BroadcastChannel'in window?new BroadcastChannel('oreille-dor'):null;
 if(BC)BC.onmessage=e=>{const d=e.data||{};if(d.a&&ansHook){ansHook(d.a);BC.postMessage({ack:1})}};
@@ -746,16 +788,27 @@ async function clipCheck(){if(document.hidden||!ansHook)return;
  try{const q=await navigator.permissions.query({name:'clipboard-read'});if(q.state!=='granted')return;
   const t=await navigator.clipboard.readText();if(ansHook&&(await readCode(t)).k==='a')ansHook(t)}catch(e){}}
 document.addEventListener('visibilitychange',clipCheck);addEventListener('focus',clipCheck);
-function hostView(mode){
+function hostView(mode,manual){
+ closeLink();W=null; /* une partie en cours derrière le salon viendrait l'écraser en se terminant */
  const opt=mode==='coop'?`<h3>Ton poste</h3><div class="chips" id="opt"><button data-o="cmd" class="on">Commandant</button><button data-o="sonar">Opérateur sonar</button></div>`:mode==='asym'?`<h3>Ton camp</h3><div class="chips" id="opt"><button data-o="sub" class="on">Sous-marin</button><button data-o="frig">Frégate</button></div>`:'';
- $('#card').innerHTML=`<h1>${MODES[mode]}</h1>${opt}${LOCAL}<div id="inv"></div><div class="row"><button id="back">Retour</button></div>`;
+ $('#card').innerHTML=`<h1>${MODES[mode]}</h1>${opt}${manual?LOCAL:''}<div id="inv"></div><div class="row"><button id="back">Retour</button><button id="alt">${manual?'Inviter avec un simple lien':'Relier sans Internet'}</button></div>`;
  let choice=mode==='coop'?'cmd':'sub';
  $$('#opt [data-o]').forEach(b=>b.onclick=()=>{choice=b.dataset.o;$$('#opt [data-o]').forEach(x=>x.classList.toggle('on',x===b))});
  $('#back').onclick=()=>{ansHook=null;closeLink();menu()};
+ $('#alt').onclick=()=>{ansHook=null;hostView(mode,!manual)};
+ const begin=()=>hostOpen(mode,mode==='coop'?{role:choice}:mode==='asym'?{side:choice}:{});
+ if(!manual){
+  const code=newCode(),st=t=>{const e=$('#hs');if(e)e.textContent=t};
+  $('#inv').innerHTML=`<h3>Envoie ce lien à l'autre joueur</h3><textarea id="oc" readonly>${esc(roomURL(code))}</textarea><div class="row"><button class="go" id="sho">Partager le lien</button><button id="cpo">Copier</button><button id="qro">QR code</button></div><div id="qri"></div>
+  <p>Ou dicte-lui ce code, à taper dans « Rejoindre une partie » : <span class="code">${showCode(code)}</span></p><p class="st" id="hs">En attente de l'autre joueur. La partie démarre dès qu'il ouvre le lien.</p>`;
+  copyBtn('#cpo','#oc');shareBtn('#sho','#oc','#cpo');qrBtn('#qro','#qri',roomURL(code),'Scanne-le avec l\'appareil photo de l\'autre téléphone.');
+  openRoom(code,true,begin,c=>st(netErr(c))).catch(()=>st(netErr()));
+  return}
  const mk=async()=>{
   ansHook=null;closeLink();$('#loc').disabled=true;$('#inv').innerHTML='<p class="st">Préparation de l\'invitation…</p>';
-  try{const{ch,code}=await hostOffer($('#loc').checked);
-   wireDC(ch,true,()=>{ansHook=null;startHost(mode,mode==='coop'?{role:choice}:mode==='asym'?{side:choice}:{})});
+  const g=gen;
+  try{const{ch,code}=await hostOffer($('#loc').checked);if(g!==gen)return;
+   wireDC(ch,true,begin);
    $('#inv').innerHTML=`<h3>1. Envoie ce lien à l'autre joueur</h3><textarea id="oc" readonly>${esc(inviteURL(code))}</textarea><div class="row"><button class="go" id="sho">Partager le lien</button><button id="cpo">Copier</button><button id="qro">QR code</button></div><div id="qri"></div>
    <h3>2. Colle ici le code qu'il te renvoie</h3><textarea id="ac" placeholder="Code de réponse (commence par SONAR-). La connexion démarre dès que tu le colles."></textarea><div class="row"><button id="pst">Coller</button></div><p class="st" id="hs"></p>`;
    copyBtn('#cpo','#oc');shareBtn('#sho','#oc','#cpo');qrBtn('#qro','#qri',inviteURL(code),'Scanne-le avec l\'appareil photo de l\'autre téléphone.');
@@ -768,22 +821,28 @@ function hostView(mode){
    $('#ac').addEventListener('input',tryAns);
    if(navigator.clipboard&&navigator.clipboard.readText)$('#pst').onclick=async()=>{try{ansHook(await navigator.clipboard.readText())}catch(e){$('#ac').focus();$('#hs').textContent='Colle le code dans la case (appui long, puis Coller).'}};
    else $('#pst').hidden=true;
-  }catch(e){$('#inv').innerHTML='<p class="st">Impossible de créer la liaison ici. Ouvre le fichier directement dans ton navigateur.</p>'}
+  }catch(e){if(g!==gen)return;$('#inv').innerHTML='<p class="st">Impossible de créer la liaison ici. Ouvre le fichier directement dans ton navigateur.</p>'}
   $('#loc').disabled=false;
  };
  $('#loc').onchange=mk;mk();
 }
 function joinView(pre){
- ansHook=null;
- $('#card').innerHTML=`<h1>Rejoindre</h1><h3>1. Colle le lien ou le code d'invitation</h3><textarea id="ic" placeholder="Lien ou code d'invitation reçu de l'hôte">${esc(pre||'')}</textarea><div id="jr"></div><div class="row"><button id="back">Retour</button></div>`;
- $('#back').onclick=()=>{closeLink();menu()};
+ ansHook=null;closeLink();W=null;
+ $('#card').innerHTML=`<h1>Rejoindre</h1><h3>Colle le lien, ou tape le code de la partie</h3><textarea id="ic" autocapitalize="characters" spellcheck="false" placeholder="Lien, ou code à 8 caractères (K7QF-2MXP)">${esc(pre||'')}</textarea><div id="jr"></div><div class="row"><button id="back">Retour</button></div>`;
+ $('#back').onclick=()=>{closeLink();setHash('');menu()};
  let tried='';
- const go=async()=>{const v=$('#ic').value.trim();if(!/SONAR-/.test(v)||v===tried)return;tried=v;
-  closeLink();isHost=false;W=null;$('#jr').innerHTML='<p class="st">Préparation de ta réponse…</p>';
-  try{const code=await joinAnswer(v,()=>{const s=$('#js');if(s)s.textContent='Relié. En attente de l\'hôte…'});
-   $('#jr').innerHTML=`<h3>2. Renvoie ce code à l'hôte</h3><textarea id="rc" readonly>${esc(code)}</textarea><div class="row"><button class="go" id="shr">Partager</button><button id="cpr">Copier</button><button id="qrr">QR code</button></div><div id="qrj"></div><p class="st" id="js">En attente que l'hôte colle ta réponse…</p>`;
+ const goRoom=code=>{
+  closeLink();isHost=false;W=null;setHash('#r='+code); /* recharger la page ramène dans la partie */
+  $('#jr').innerHTML='<p class="st" id="js">Recherche de l\'hôte…</p>';const g=gen,st=t=>{const e=$('#js');if(e&&g===gen)e.textContent=t};
+  openRoom(code,false,()=>st('Relié. En attente de l\'hôte…'),c=>st(netErr(c))).catch(()=>st(netErr()));
+  setTimeout(()=>{const e=$('#js');if(e&&g===gen&&link!=='ok'&&/^Recherche/.test(e.textContent))st('Hôte introuvable pour l\'instant. Vérifie le code, et que l\'hôte garde la page du jeu ouverte à l\'écran. La recherche continue…')},20000)};
+ const go=async()=>{const v=$('#ic').value.trim(),rc=roomCode(v);if(rc){if(rc!==tried){tried=rc;goRoom(rc)}return}
+  if(!/SONAR-/.test(v)||v===tried)return;tried=v;
+  closeLink();isHost=false;W=null;$('#jr').innerHTML='<p class="st">Préparation de ta réponse…</p>';const g=gen;
+  try{const code=await joinAnswer(v,()=>{const s=$('#js');if(s)s.textContent='Relié. En attente de l\'hôte…'});if(g!==gen)return;
+   $('#jr').innerHTML=`<h3>Renvoie ce code à l'hôte</h3><textarea id="rc" readonly>${esc(code)}</textarea><div class="row"><button class="go" id="shr">Partager</button><button id="cpr">Copier</button><button id="qrr">QR code</button></div><div id="qrj"></div><p class="st" id="js">En attente que l'hôte colle ta réponse…</p>`;
    copyBtn('#cpr','#rc');shareBtn('#shr','#rc','#cpr');qrBtn('#qrr','#qrj',answerURL(code),'L\'hôte peut le scanner avec l\'appareil photo de son téléphone, dans le navigateur où la partie est ouverte.');
-  }catch(e){$('#jr').innerHTML=`<p class="st">${e.message==='ans'?'C\'est un code de réponse : il se colle chez l\'hôte. Ici, il faut son lien d\'invitation.':'Code d\'invitation invalide ou liaison impossible.'}</p>`}
+  }catch(e){if(g!==gen)return;$('#jr').innerHTML=`<p class="st">${e.message==='ans'?'C\'est un code de réponse : il se colle chez l\'hôte. Ici, il faut son lien d\'invitation.':'Code d\'invitation invalide ou liaison impossible.'}</p>`}
  };
  $('#ic').addEventListener('input',go);if(pre)go();
 }
@@ -795,7 +854,7 @@ function frame(now){
  if(isHost&&W){
   if(W.run&&!W.over){acc+=dt*W.ts;let n=0;while(acc>=1&&n<60){wStep(false);acc-=1;n++;if(W.over)break}}else acc=0;
   V=vm(localSt);
-  if(now-lastSend>400){lastSend=now;const rs=dc&&remoteSt();if(rs&&dc.readyState==='open'){try{dc.send(JSON.stringify({k:'vm',d:vm(rs)}))}catch(e){}}}
+  if(now-lastSend>400){lastSend=now;const rs=dc&&remoteSt();if(rs&&dc.readyState==='open'){try{dc.send(JSON.stringify({k:'vm',g:W.g,d:vm(rs)}))}catch(e){}}}
  }
  if(V){try{ui()}catch(e){console.error(e)}}
  audioUpd();requestAnimationFrame(frame);
@@ -827,9 +886,14 @@ $('#pz').onclick=()=>send({c:'pause'});
 $('#png').onclick=()=>send({c:'ping'});$('#aud').onclick=audioToggle;$('#menu').onclick=menu;
 addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName)||!V)return;if(e.key==='ArrowLeft')send({c:'helm',v:-5});if(e.key==='ArrowRight')send({c:'helm',v:5});if(e.key===' '){e.preventDefault();send({c:'pause'})}});
 
-clearWF();menu();
-{const j=location.hash.match(/[#&]([ja])=([^&]+)/);if(j&&P2P){history.replaceState(null,'',baseURL());const c=decodeURIComponent(j[2]);if(j[1]==='j')joinView(c);else relayAnswer(c)}}
-requestAnimationFrame(frame);
+function route(){
+ const j=location.hash.match(/[#&]([rja])=([^&]+)/);if(!j||!P2P)return;
+ let c=j[2];try{c=decodeURIComponent(c)}catch(e){}
+ if(j[1]==='r')return joinView(c);
+ setHash('');if(j[1]==='j')joinView(c);else relayAnswer(c);
+}
+addEventListener('hashchange',route);
+clearWF();menu();requestAnimationFrame(frame);route();
 }
 </script>
 </body></html>

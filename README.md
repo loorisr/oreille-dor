@@ -45,18 +45,26 @@ La vitesse fait du bruit : au-delà de 10 nœuds, un sous-marin devient audible 
 
 ## Multijoueur sans serveur
 
-Les deux navigateurs se relient directement par WebRTC. Il n'y a aucun serveur de jeu : l'hôte envoie un lien, l'autre joueur renvoie un code court, par message, mail ou ce qu'ils veulent.
+Les deux navigateurs se relient directement par WebRTC. Il n'y a aucun serveur de jeu : [Trystero](https://github.com/dmotz/trystero) les met en relation à partir d'un simple code de partie.
 
-1. L'hôte choisit un mode et touche **Partager le lien**.
-2. L'autre joueur ouvre le lien : son code de réponse est prêt, il touche **Partager** pour le renvoyer.
-3. L'hôte colle ce code : la connexion démarre toute seule.
+1. L'hôte choisit un mode et touche **Partager le lien** (ou montre le QR code, affiché d'office sur ordinateur).
+2. L'autre joueur ouvre le lien : la partie démarre toute seule.
 
-**Dans la même pièce**, chaque étape a aussi son QR code, affiché d'office sur ordinateur. L'invité scanne celui de l'hôte avec l'appareil photo de son téléphone. Si l'hôte est sur téléphone, il scanne à son tour le QR de réponse : la page qui s'ouvre transmet le code à l'onglet de la partie.
+L'invité peut aussi toucher **Rejoindre une partie** et taper le code à 8 caractères.
 
-Si le lien ne s'ouvre pas dans le bon navigateur, l'invité peut aussi toucher **Rejoindre une partie** et y coller le lien ou le code.
+Si l'invité perd la connexion ou recharge la page, il retrouve sa place dans la partie en rouvrant le même lien. L'hôte, lui, doit garder la page ouverte à l'écran : c'est son navigateur qui fait tourner la partie.
 
-- **Sur le même Wi-Fi** : coche « Wi-Fi local uniquement ». Aucun serveur externe n'est contacté.
-- **À distance** : laisse la case décochée. Un serveur STUN public (`stun.l.google.com`) sert uniquement à découvrir l'adresse publique de chaque appareil ; aucun serveur TURN (relais) n'est utilisé, et les données de jeu passent ensuite directement d'un appareil à l'autre. Certains réseaux mobiles ou d'entreprise (NAT symétrique) peuvent bloquer la connexion. Dans ce cas, passez par un partage de connexion ou le même Wi-Fi.
+**Ce qui passe par des tiers** : pour la mise en relation seulement, des relais [Nostr](https://nostr.com) publics transportent des messages chiffrés, et des serveurs STUN publics (Google, Cloudflare) indiquent à chaque appareil son adresse publique. Les données de jeu passent ensuite directement d'un appareil à l'autre. Aucun serveur TURN (relais) n'est utilisé : certains réseaux mobiles ou d'entreprise (NAT symétrique) peuvent bloquer la connexion. Dans ce cas, passez par un partage de connexion ou le même Wi-Fi.
+
+### Relier sans Internet
+
+Le bouton **Relier sans Internet** remplace la mise en relation automatique par un échange à la main, sans Trystero ni relais :
+
+1. L'hôte envoie son lien d'invitation, ou montre son QR code.
+2. L'autre joueur l'ouvre et renvoie le code de réponse affiché.
+3. L'hôte colle ce code : la connexion démarre. S'il est sur téléphone, il peut aussi scanner le QR de réponse : la page qui s'ouvre transmet le code à l'onglet de la partie.
+
+Coche « Wi-Fi local uniquement » pour ne contacter aucun serveur STUN non plus.
 
 L'hôte fait tourner la simulation : il envoie l'état et les lignes de cascade à l'autre joueur, qui renvoie ses ordres.
 
@@ -75,9 +83,10 @@ Toutes les valeurs et signatures sont **fictives**. Pas de propagation par rayon
 
 ## Installation
 
-Aucune dépendance ni compilation : tout tient dans `index.html`.
+Aucune compilation : le jeu tient dans `index.html`. La seule bibliothèque, Trystero, est fournie dans `lib/` et n'est chargée qu'en multijoueur.
 
-- **En local** : ouvre `index.html` dans Chrome, Firefox ou Safari.
+- **En local** : ouvre `index.html` dans Chrome, Firefox ou Safari. Les liens d'invitation pointent alors vers la version en ligne.
+- **Sur ton propre serveur** : il faut du HTTPS, que Trystero exige pour chiffrer la mise en relation.
 - **GitHub Pages** : dans *Settings → Pages*, choisis *Deploy from a branch*, puis la branche `main` et le dossier `/ (root)`. Le jeu sera disponible à `https://loorisr.github.io/oreille-dor/`.
 
 Le multijoueur ne fonctionne pas dans les environnements qui bloquent WebRTC, comme certains aperçus intégrés ou iframes sandboxées.
@@ -85,10 +94,21 @@ Le multijoueur ne fonctionne pas dans les environnements qui bloquent WebRTC, co
 ## Structure
 
 ```
-index.html   le jeu complet (HTML, CSS, JavaScript, sans dépendance)
+index.html   le jeu complet (HTML, CSS, JavaScript)
+lib/         Trystero, compilé en un seul fichier (licence MIT)
 docs/        captures d'écran du README
 .nojekyll    désactive Jekyll sur GitHub Pages
 ```
+
+### Mettre à jour Trystero
+
+```sh
+npm i trystero@0.27.0 esbuild
+echo "export {joinRoom} from 'trystero'" | npx esbuild --bundle --minify --format=iife \
+  --global-name=Trystero --target=es2022 --legal-comments=none > trystero.js
+```
+
+Remets en tête du fichier le commentaire de licence, place-le dans `lib/` avec son numéro de version, puis change la constante `LIB` dans `index.html`. La liste des relais est dans la constante `RELAYS`. Les deux joueurs doivent avoir la même version.
 
 ## Pistes d'évolution
 
